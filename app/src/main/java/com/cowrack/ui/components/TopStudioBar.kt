@@ -1,0 +1,298 @@
+package com.cowrack.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Piano
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cowrack.R
+import com.cowrack.ui.theme.CowRackColors
+import kotlin.math.roundToInt
+
+@Composable
+fun TopStudioBar(
+    patchName: String,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    dspCpuLoad: Float,
+    vuLeft: Float,
+    vuRight: Float,
+    connectedMidiCount: Int,
+    showQuickDock: Boolean,
+    onTogglePlay: () -> Unit,
+    onSyncClocks: () -> Unit,
+    onToggleMute: () -> Unit,
+    onPanic: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onOpenAddModule: () -> Unit,
+    onOpenPatches: () -> Unit,
+    onOpenMidi: () -> Unit,
+    onToggleQuickDock: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onCheckUpdates: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CowRackColors.BgPanel)
+            .border(0.8.dp, CowRackColors.BorderHairline)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        // Brand Badge + Active Patch Title
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(CowRackColors.BgCard)
+                .clickable { onOpenPatches() }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                contentDescription = "CowRack",
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(Modifier.width(6.dp))
+            Column {
+                Text("COWRACK", color = CowRackColors.Amber, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text(
+                    text = patchName,
+                    color = CowRackColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Play / Pause + Sync
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isPlaying) CowRackColors.Turquoise else CowRackColors.BgCard)
+                .border(1.dp, CowRackColors.Turquoise, RoundedCornerShape(8.dp))
+                .clickable { onTogglePlay() }
+                .padding(horizontal = 9.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = "Play/Pause",
+                tint = if (isPlaying) Color.Black else CowRackColors.Turquoise,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = if (isPlaying) "RUN" else "PAUSED",
+                color = if (isPlaying) Color.Black else CowRackColors.Turquoise,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        TopChip("SYNC", CowRackColors.Sky, Icons.Default.Refresh) { onSyncClocks() }
+
+        // + Module
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(CowRackColors.Amber)
+                .clickable { onOpenAddModule() }
+                .padding(horizontal = 9.dp, vertical = 6.dp)
+        ) {
+            Icon(Icons.Default.Add, null, tint = Color.Black, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(3.dp))
+            Text("MODULE", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+        }
+
+        // Patches
+        TopChip("PATCHES", CowRackColors.TextPrimary, Icons.Default.FolderOpen) { onOpenPatches() }
+
+        // BLE & USB MIDI Pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (connectedMidiCount > 0) CowRackColors.Turquoise.copy(alpha = 0.18f) else CowRackColors.BgCard)
+                .border(
+                    1.dp,
+                    if (connectedMidiCount > 0) CowRackColors.Turquoise else CowRackColors.BorderHairline,
+                    RoundedCornerShape(8.dp)
+                )
+                .clickable { onOpenMidi() }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                Icons.Default.Bluetooth,
+                null,
+                tint = if (connectedMidiCount > 0) CowRackColors.Turquoise else CowRackColors.TextSecondary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = if (connectedMidiCount > 0) "MIDI ($connectedMidiCount)" else "BLE MIDI",
+                color = if (connectedMidiCount > 0) CowRackColors.Turquoise else CowRackColors.TextPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Quick Perform Dock Toggle
+        TopChip(
+            label = "KEYS",
+            color = if (showQuickDock) CowRackColors.Amber else CowRackColors.TextSecondary,
+            icon = Icons.Default.Piano,
+            highlighted = showQuickDock
+        ) { onToggleQuickDock() }
+
+        // Undo / Redo
+        IconSquareButton(Icons.AutoMirrored.Filled.Undo, enabled = canUndo, tint = CowRackColors.TextPrimary) { onUndo() }
+        IconSquareButton(Icons.AutoMirrored.Filled.Redo, enabled = canRedo, tint = CowRackColors.TextPrimary) { onRedo() }
+
+        // Mute + Panic
+        IconSquareButton(
+            icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            enabled = true,
+            tint = if (isMuted) CowRackColors.Rose else CowRackColors.Turquoise
+        ) { onToggleMute() }
+
+        TopChip("PANIC", CowRackColors.Rose, Icons.Default.WarningAmber) { onPanic() }
+
+        // Mini Master VU + DSP %
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(CowRackColors.BgOled)
+                .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = "DSP ${(dspCpuLoad * 100f).roundToInt()}%",
+                color = if (dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
+                fontSize = 8.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                MiniLevelStrip(vuLeft)
+                MiniLevelStrip(vuRight)
+            }
+        }
+
+        IconSquareButton(Icons.AutoMirrored.Filled.HelpOutline, enabled = true, tint = CowRackColors.TextSecondary) { onOpenHelp() }
+        IconSquareButton(Icons.Default.SystemUpdate, enabled = true, tint = CowRackColors.TextSecondary) { onCheckUpdates() }
+    }
+}
+
+@Composable
+private fun TopChip(
+    label: String,
+    color: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (highlighted) color.copy(alpha = 0.16f) else CowRackColors.BgCard)
+            .border(1.dp, if (highlighted) color else CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun IconSquareButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(CowRackColors.BgCard)
+            .border(0.8.dp, CowRackColors.BorderHairline, RoundedCornerShape(7.dp))
+            .clickable(enabled = enabled) { onClick() }
+    ) {
+        Icon(icon, null, tint = if (enabled) tint else CowRackColors.TextMuted.copy(alpha = 0.4f), modifier = Modifier.size(15.dp))
+    }
+}
+
+@Composable
+private fun MiniLevelStrip(level: Float) {
+    Box(
+        modifier = Modifier
+            .width(18.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(Color(0xFF1A202C))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(level.coerceIn(0f, 1f))
+                .height(4.dp)
+                .background(if (level > 0.85f) CowRackColors.Rose else CowRackColors.Turquoise)
+        )
+    }
+}
