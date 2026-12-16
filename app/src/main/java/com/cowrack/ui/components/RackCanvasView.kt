@@ -32,12 +32,14 @@ import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,12 +55,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cowrack.dsp.EngineTelemetry
@@ -122,13 +127,93 @@ fun RackCanvasView(
     var showColorPicker by remember { mutableStateOf(false) }
 
     var rackRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var rackContentSize by remember { mutableStateOf(IntSize.Zero) }
     val jackPositions = remember { mutableStateMapOf<Pair<String, String>, Offset>() }
     val jackRefs = remember { mutableStateMapOf<Pair<String, String>, PortRef>() }
 
     var dragSource by remember { mutableStateOf<PortRef?>(null) }
     var dragCurrentPos by remember { mutableStateOf<Offset?>(null) }
     var dragHoveredTarget by remember { mutableStateOf<PortRef?>(null) }
+    val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+
+    fun findHoveredTarget(src: PortRef, pos: Offset): PortRef? {
+        var bestRef: PortRef? = null
+        var bestDist = 48f
+        for ((key, jPos) in jackPositions) {
+            val cand = jackRefs[key] ?: continue
+            if (cand.direction == src.direction) continue
+            if (cand.moduleId == src.moduleId && cand.portId == src.portId) continue
+            val d = hypot(jPos.x - pos.x, jPos.y - pos.y)
+            if (d < bestDist) {
+                bestDist = d
+                bestRef = cand
+            }
+        }
+        return bestRef
+    }
+
+    fun clampPan(raw: Offset): Offset {
+        val minX = min(-3600f, viewportSize.width - rackContentSize.width * zoom - 64f)
+        val minY = min(-1600f, viewportSize.height - rackContentSize.height * zoom - 64f)
+        return Offset(
+            x = raw.x.coerceIn(minX, 360f),
+            y = raw.y.coerceIn(minY, 260f)
+        )
+    }
+
+    LaunchedEffect(dragSource) {
+        if (dragSource == null) return@LaunchedEffect
+        val edgeMarginPx = with(density) { 64.dp.toPx() }
+        val maxSpeedPxPerSec = with(density) { 780.dp.toPx() }
+        var lastFrameNs = 0L
+        while (dragSource != null) {
+            withFrameNanos { frameNs ->
+                if (lastFrameNs == 0L) {
+                    lastFrameNs = frameNs
+                    return@withFrameNanos
+                }
+                val dt = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastFrameNs = frameNs
+                val cur = dragCurrentPos ?: return@withFrameNanos
+                val src = dragSource ?: return@withFrameNanos
+                if (viewportSize.width <= 0 || viewportSize.height <= 0) return@withFrameNanos
+
+                val screenX = panOffset.x + cur.x * zoom
+                val screenY = panOffset.y + cur.y * zoom
+
+                var vx = 0f
+                var vy = 0f
+                if (screenX < edgeMarginPx) {
+                    val t = ((edgeMarginPx - screenX) / edgeMarginPx).coerceIn(0f, 1f)
+                    vx = maxSpeedPxPerSec * t
+                } else if (screenX > viewportSize.width - edgeMarginPx) {
+                    val t = ((screenX - (viewportSize.width - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+                    vx = -maxSpeedPxPerSec * t
+                }
+                if (screenY < edgeMarginPx) {
+                    val t = ((edgeMarginPx - screenY) / edgeMarginPx).coerceIn(0f, 1f)
+                    vy = maxSpeedPxPerSec * t
+                } else if (screenY > viewportSize.height - edgeMarginPx) {
+                    val t = ((screenY - (viewportSize.height - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
+                    vy = -maxSpeedPxPerSec * t
+                }
+
+                if (vx != 0f || vy != 0f) {
+                    val nextPan = clampPan(Offset(panOffset.x + vx * dt, panOffset.y + vy * dt))
+                    val appliedDx = nextPan.x - panOffset.x
+                    val appliedDy = nextPan.y - panOffset.y
+                    if (appliedDx != 0f || appliedDy != 0f) {
+                        panOffset = nextPan
+                        val nextDragPos = cur + Offset(-appliedDx / zoom, -appliedDy / zoom)
+                        dragCurrentPos = nextDragPos
+                        dragHoveredTarget = findHoveredTarget(src, nextDragPos)
+                    }
+                }
+            }
+        }
+    }
     val voiceBadgeLayouts: Map<Int, TextLayoutResult> = remember(textMeasurer) {
         (2..8).associateWith { ch ->
             textMeasurer.measure(
@@ -183,14 +268,12 @@ fun RackCanvasView(
             .fillMaxSize()
             .background(CowRackColors.BgChassis)
             .clipToBounds()
+            .onSizeChanged { viewportSize = it }
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoomChange, _ ->
                     val newZoom = (zoom * zoomChange).coerceIn(0.45f, 1.55f)
                     zoom = newZoom
-                    panOffset = Offset(
-                        x = (panOffset.x + pan.x).coerceIn(-3600f, 360f),
-                        y = (panOffset.y + pan.y).coerceIn(-1600f, 260f)
-                    )
+                    panOffset = clampPan(Offset(panOffset.x + pan.x, panOffset.y + pan.y))
                 }
             }
     ) {
@@ -205,7 +288,10 @@ fun RackCanvasView(
                     scaleY = zoom,
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                 )
-                .onGloballyPositioned { coords -> rackRootCoords = coords }
+                .onGloballyPositioned { coords ->
+                    rackRootCoords = coords
+                    rackContentSize = coords.size
+                }
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -297,19 +383,7 @@ fun RackCanvasView(
                                         dragCurrentPos = next
                                         val src = dragSource
                                         if (src != null) {
-                                            var bestRef: PortRef? = null
-                                            var bestDist = 48f
-                                            for ((key, pos) in jackPositions) {
-                                                val cand = jackRefs[key] ?: continue
-                                                if (cand.direction == src.direction) continue
-                                                if (cand.moduleId == src.moduleId && cand.portId == src.portId) continue
-                                                val d = hypot(pos.x - next.x, pos.y - next.y)
-                                                if (d < bestDist) {
-                                                    bestDist = d
-                                                    bestRef = cand
-                                                }
-                                            }
-                                            dragHoveredTarget = bestRef
+                                            dragHoveredTarget = findHoveredTarget(src, next)
                                         }
                                     },
                                     onJackDragEnd = {
