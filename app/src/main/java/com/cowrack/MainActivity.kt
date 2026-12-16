@@ -390,7 +390,8 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                     onOpenAddModuleForRow = { rowIdx ->
                         targetAddRow = rowIdx
                         showModuleBrowser = true
-                    }
+                    },
+                    onViewportLayoutChanged = vm::updateLayoutViewport
                 )
             }
 

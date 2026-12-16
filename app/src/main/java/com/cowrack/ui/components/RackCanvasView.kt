@@ -1,5 +1,6 @@
 package com.cowrack.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -120,7 +122,8 @@ fun RackCanvasView(
     onDisconnectPort: (PortRef) -> Unit,
     onAddRow: () -> Unit,
     onCycleCableOpacity: () -> Unit,
-    onOpenAddModuleForRow: (Int) -> Unit
+    onOpenAddModuleForRow: (Int) -> Unit,
+    onViewportLayoutChanged: (Boolean, Float) -> Unit = { _, _ -> }
 ) {
     var zoom by remember { mutableFloatStateOf(0.92f) }
     var panOffset by remember { mutableStateOf(Offset(24f, 20f)) }
@@ -136,6 +139,21 @@ fun RackCanvasView(
     var dragCurrentPos by remember { mutableStateOf<Offset?>(null) }
     var dragHoveredTarget by remember { mutableStateOf<PortRef?>(null) }
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val isPortrait = if (viewportSize.width > 0 && viewportSize.height > 0) {
+        viewportSize.height > viewportSize.width
+    } else {
+        configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    }
+    val portraitMaxRowDp = if (viewportSize.width > 0) {
+        val vpWidthDp = with(density) { viewportSize.width.toDp().value }
+        ((vpWidthDp - 48f) / zoom.coerceAtLeast(0.45f)).coerceAtLeast(180f)
+    } else {
+        360f
+    }
+    LaunchedEffect(isPortrait, portraitMaxRowDp) {
+        onViewportLayoutChanged(isPortrait, portraitMaxRowDp)
+    }
     val textMeasurer = rememberTextMeasurer()
 
     fun findHoveredTarget(src: PortRef, pos: Offset): PortRef? {
@@ -301,124 +319,171 @@ fun RackCanvasView(
                     val rowModules = remember(patch.modules, rowIdx) {
                         patch.modules.filter { it.row == rowIdx }.sortedBy { it.slotIndex }
                     }
-                    val rowWidthDp = remember(rowModules) {
-                        (rowModules.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 } + 76.0 + 16.0).dp
-                    }
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0A0C10))
-                            .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
-                    ) {
-                        EuroRail(modifier = Modifier.width(rowWidthDp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
+                    val subRows: List<List<ModuleInstance>> = remember(rowModules, isPortrait, portraitMaxRowDp) {
+                        if (!isPortrait || rowModules.isEmpty()) {
+                            listOf(rowModules)
+                        } else {
+                            val chunks = ArrayList<List<ModuleInstance>>()
+                            var current = ArrayList<ModuleInstance>()
+                            var usedDp = 0f
                             for (mod in rowModules) {
-                                val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
-                                val isOutMod = mod.type == com.cowrack.model.ModuleType.OUT
-                                EurorackModuleCard(
-                                    module = mod,
-                                    telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
-                                    dspCpuLoad = if (isOutMod) telemetry.dspCpuLoad else 0f,
-                                    vuLeft = if (isOutMod) telemetry.vuLeft else 0f,
-                                    vuRight = if (isOutMod) telemetry.vuRight else 0f,
-                                    cables = patch.cables,
-                                    cableRms = telemetry.cableRms,
-                                    ccBindings = patch.ccBindings,
-                                    midiLearnTarget = midiLearnTarget,
-                                    midiLog = midiLog,
-                                    mappedCcSlots = mappedCcSlots,
-                                    dragSourcePort = dragSource,
-                                    isSelected = selectedModuleId == mod.id,
-                                    groupSelectMode = groupSelectMode,
-                                    isGroupSelected = mod.id in groupSelectedIds,
-                                    isDimmedByTrace = isDimmed,
-                                    rowCount = patch.rowCount,
-                                    onSelect = {
-                                        if (groupSelectMode) onToggleGroupSelect(mod.id) else onSelectModule(mod.id)
-                                    },
-                                    onDoubleTapFocus = { onFocusModule(mod.id) },
-                                    onOpenFocusSheet = { onFocusModule(mod.id) },
-                                    onParamChange = { pId, v, push -> onParamChange(mod.id, pId, v, push) },
-                                    onCustomDataChange = { k, v -> onCustomDataChange(mod.id, k, v) },
-                                    onCommand = { cmd, arg -> onCommand(mod.id, cmd, arg) },
-                                    onStartMidiLearn = { pId -> onStartMidiLearn(mod.id, pId) },
-                                    onMidiModuleSlotLearn = onMidiModuleSlotLearn,
-                                    onOpenMidiDialog = onOpenMidiDialog,
-                                    onImportWav = { onImportWav(mod.id) },
-                                    onExportWav = { onExportWav(mod.id) },
-                                    onMoveModule = { dSlot, targetRow -> onMoveModule(mod.id, dSlot, targetRow) },
-                                    onDuplicateModule = { onDuplicateModule(mod.id) },
-                                    onDeleteModule = { onDeleteModule(mod.id) },
-                                    onJackPositioned = { ref, coords ->
-                                        val root = rackRootCoords
-                                        if (root != null && root.isAttached && coords.isAttached) {
-                                            val center = Offset(coords.size.width / 2f, coords.size.height / 2f)
-                                            val rel = runCatching { root.localPositionOf(coords, center) }.getOrNull()
-                                            if (rel != null && rel.x.isFinite() && rel.y.isFinite()) {
-                                                val key = ref.moduleId to ref.portId
-                                                if (jackPositions[key] != rel) {
-                                                    jackPositions[key] = rel
-                                                }
-                                                if (jackRefs[key] != ref) {
-                                                    jackRefs[key] = ref
+                                val modW = (mod.type.hpWidth * 13.5f).coerceAtLeast(156f)
+                                val needed = if (current.isEmpty()) modW else (usedDp + 6f + modW)
+                                if (current.isNotEmpty() && needed > portraitMaxRowDp) {
+                                    chunks.add(current)
+                                    current = ArrayList()
+                                    usedDp = 0f
+                                }
+                                current.add(mod)
+                                usedDp = if (current.size == 1) modW else (usedDp + 6f + modW)
+                            }
+                            if (current.isNotEmpty()) chunks.add(current)
+                            chunks
+                        }
+                    }
+
+                    for ((subIdx, subMods) in subRows.withIndex()) {
+                        val isLastSubRow = subIdx == subRows.lastIndex
+                        val subModsWidth = subMods.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 }
+                        val showAddOnThisRail = isLastSubRow && (!isPortrait || subMods.isEmpty() || (subModsWidth + 76.0 <= portraitMaxRowDp))
+                        val rowWidthDp = (subModsWidth + (if (showAddOnThisRail) 76.0 else 0.0) + 16.0).dp
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0A0C10))
+                                .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
+                        ) {
+                            EuroRail(modifier = Modifier.width(rowWidthDp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                for (mod in subMods) {
+                                    val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
+                                    val isOutMod = mod.type == com.cowrack.model.ModuleType.OUT
+                                    EurorackModuleCard(
+                                        module = mod,
+                                        telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
+                                        dspCpuLoad = if (isOutMod) telemetry.dspCpuLoad else 0f,
+                                        vuLeft = if (isOutMod) telemetry.vuLeft else 0f,
+                                        vuRight = if (isOutMod) telemetry.vuRight else 0f,
+                                        cables = patch.cables,
+                                        cableRms = telemetry.cableRms,
+                                        ccBindings = patch.ccBindings,
+                                        midiLearnTarget = midiLearnTarget,
+                                        midiLog = midiLog,
+                                        mappedCcSlots = mappedCcSlots,
+                                        dragSourcePort = dragSource,
+                                        isSelected = selectedModuleId == mod.id,
+                                        groupSelectMode = groupSelectMode,
+                                        isGroupSelected = mod.id in groupSelectedIds,
+                                        isDimmedByTrace = isDimmed,
+                                        rowCount = patch.rowCount,
+                                        onSelect = {
+                                            if (groupSelectMode) onToggleGroupSelect(mod.id) else onSelectModule(mod.id)
+                                        },
+                                        onDoubleTapFocus = { onFocusModule(mod.id) },
+                                        onOpenFocusSheet = { onFocusModule(mod.id) },
+                                        onParamChange = { pId, v, push -> onParamChange(mod.id, pId, v, push) },
+                                        onCustomDataChange = { k, v -> onCustomDataChange(mod.id, k, v) },
+                                        onCommand = { cmd, arg -> onCommand(mod.id, cmd, arg) },
+                                        onStartMidiLearn = { pId -> onStartMidiLearn(mod.id, pId) },
+                                        onMidiModuleSlotLearn = onMidiModuleSlotLearn,
+                                        onOpenMidiDialog = onOpenMidiDialog,
+                                        onImportWav = { onImportWav(mod.id) },
+                                        onExportWav = { onExportWav(mod.id) },
+                                        onMoveModule = { dSlot, targetRow -> onMoveModule(mod.id, dSlot, targetRow) },
+                                        onDuplicateModule = { onDuplicateModule(mod.id) },
+                                        onDeleteModule = { onDeleteModule(mod.id) },
+                                        onJackPositioned = { ref, coords ->
+                                            val root = rackRootCoords
+                                            if (root != null && root.isAttached && coords.isAttached) {
+                                                val center = Offset(coords.size.width / 2f, coords.size.height / 2f)
+                                                val rel = runCatching { root.localPositionOf(coords, center) }.getOrNull()
+                                                if (rel != null && rel.x.isFinite() && rel.y.isFinite()) {
+                                                    val key = ref.moduleId to ref.portId
+                                                    if (jackPositions[key] != rel) {
+                                                        jackPositions[key] = rel
+                                                    }
+                                                    if (jackRefs[key] != ref) {
+                                                        jackRefs[key] = ref
+                                                    }
                                                 }
                                             }
-                                        }
-                                    },
-                                    onTapJack = { ref -> onDisconnectPort(ref) },
-                                    onJackDragStart = { ref, _ ->
-                                        val start = jackPositions[ref.moduleId to ref.portId]
-                                        if (start != null) {
-                                            dragSource = ref
-                                            dragCurrentPos = start
+                                        },
+                                        onTapJack = { ref -> onDisconnectPort(ref) },
+                                        onJackDragStart = { ref, _ ->
+                                            val start = jackPositions[ref.moduleId to ref.portId]
+                                            if (start != null) {
+                                                dragSource = ref
+                                                dragCurrentPos = start
+                                                dragHoveredTarget = null
+                                            }
+                                        },
+                                        onJackDragDelta = { delta ->
+                                            val cur = dragCurrentPos ?: return@EurorackModuleCard
+                                            val next = cur + delta
+                                            dragCurrentPos = next
+                                            val src = dragSource
+                                            if (src != null) {
+                                                dragHoveredTarget = findHoveredTarget(src, next)
+                                            }
+                                        },
+                                        onJackDragEnd = {
+                                            val src = dragSource
+                                            val tgt = dragHoveredTarget
+                                            if (src != null && tgt != null) {
+                                                onConnectPorts(src, tgt)
+                                            }
+                                            dragSource = null
+                                            dragCurrentPos = null
                                             dragHoveredTarget = null
                                         }
-                                    },
-                                    onJackDragDelta = { delta ->
-                                        val cur = dragCurrentPos ?: return@EurorackModuleCard
-                                        val next = cur + delta
-                                        dragCurrentPos = next
-                                        val src = dragSource
-                                        if (src != null) {
-                                            dragHoveredTarget = findHoveredTarget(src, next)
-                                        }
-                                    },
-                                    onJackDragEnd = {
-                                        val src = dragSource
-                                        val tgt = dragHoveredTarget
-                                        if (src != null && tgt != null) {
-                                            onConnectPorts(src, tgt)
-                                        }
-                                        dragSource = null
-                                        dragCurrentPos = null
-                                        dragHoveredTarget = null
-                                    }
-                                )
-                            }
+                                    )
+                                }
 
-                            // End-of-row Add Module Slot
+                                if (showAddOnThisRail) {
+                                    // End-of-row Add Module Slot
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .width(76.dp)
+                                            .height(372.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF10131A))
+                                            .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
+                                            .clickable { onOpenAddModuleForRow(rowIdx) }
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(22.dp))
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("ADD\nROW ${rowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            EuroRail(modifier = Modifier.width(rowWidthDp))
+                        }
+
+                        if (isLastSubRow && !showAddOnThisRail) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .width(76.dp)
-                                    .height(372.dp)
+                                    .width(120.dp)
+                                    .height(44.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color(0xFF10131A))
                                     .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
                                     .clickable { onOpenAddModuleForRow(rowIdx) }
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(22.dp))
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("ADD\nROW ${rowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("ADD ROW ${rowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
-                        EuroRail(modifier = Modifier.width(rowWidthDp))
                     }
                 }
             }
@@ -621,7 +686,7 @@ fun RackCanvasView(
                     val opPct = if (cableOpacity.isFinite()) (cableOpacity * 100).roundToInt() else 86
                     Text("${opPct}%", color = CowRackColors.Turquoise, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
                 }
-                if (patch.rowCount < 4) {
+                if (patch.rowCount < 8) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))

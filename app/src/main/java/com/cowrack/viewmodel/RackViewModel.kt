@@ -406,11 +406,46 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(selectedModuleId = moduleId) }
     }
 
+    private var isPortraitLayout: Boolean = false
+    private var portraitRowBudgetDp: Float = 380f
+
+    fun updateLayoutViewport(isPortrait: Boolean, rowBudgetDp: Float) {
+        isPortraitLayout = isPortrait
+        if (rowBudgetDp.isFinite() && rowBudgetDp >= 180f) {
+            portraitRowBudgetDp = rowBudgetDp
+        }
+    }
+
+    private fun moduleWidthDp(type: ModuleType): Float =
+        (type.hpWidth * 13.5f).coerceAtLeast(156f)
+
+    private fun canFitInRow(patch: RackPatch, row: Int, extraType: ModuleType, excludeId: String? = null): Boolean {
+        if (!isPortraitLayout) return true
+        val existing = patch.modules.filter { it.row == row && it.id != excludeId }
+        if (existing.isEmpty()) return true
+        val used = existing.sumOf { moduleWidthDp(it.type).toDouble() }.toFloat() + (existing.size * 6f)
+        return used + moduleWidthDp(extraType) <= portraitRowBudgetDp
+    }
+
+    private fun findFittingRow(patch: RackPatch, startRow: Int, type: ModuleType, excludeId: String? = null): Pair<Int, Int> {
+        val safeStart = startRow.coerceAtLeast(0)
+        for (r in safeStart until patch.rowCount) {
+            if (canFitInRow(patch, r, type, excludeId)) return r to patch.rowCount
+        }
+        val expandedRows = (patch.rowCount + 1).coerceAtMost(8)
+        return (expandedRows - 1) to expandedRows
+    }
+
     fun addModule(type: ModuleType, targetRow: Int = -1) {
         val cur = _uiState.value.patch
-        val row = if (targetRow in 0 until cur.rowCount) targetRow else {
+        val preferredRow = if (targetRow in 0 until cur.rowCount) targetRow else {
             val counts = IntArray(cur.rowCount) { r -> cur.modules.count { it.row == r } }
             counts.indices.minByOrNull { counts[it] } ?: 0
+        }
+        val (row, newRowCount) = if (isPortraitLayout) {
+            findFittingRow(cur, preferredRow, type)
+        } else {
+            preferredRow to cur.rowCount
         }
         val nextSlot = (cur.modules.filter { it.row == row }.maxOfOrNull { it.slotIndex } ?: -1) + 1
         val inst = ModuleInstance(
@@ -419,14 +454,35 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
             row = row,
             slotIndex = nextSlot
         )
-        applyPatch(cur.copy(modules = cur.modules + inst))
-        _uiState.update { it.copy(selectedModuleId = inst.id, statusMessage = "Added ${type.code} to Row ${row + 1}") }
+        applyPatch(cur.copy(rowCount = newRowCount, modules = cur.modules + inst))
+        val msg = if (isPortraitLayout && row != preferredRow) {
+            "Row ${preferredRow + 1} full in portrait — placed ${type.code} on Row ${row + 1}"
+        } else {
+            "Added ${type.code} to Row ${row + 1}"
+        }
+        _uiState.update { it.copy(selectedModuleId = inst.id, statusMessage = msg) }
     }
 
     fun duplicateModule(moduleId: String) {
         val cur = _uiState.value.patch
         val src = cur.modules.firstOrNull { it.id == moduleId } ?: return
-        val rowMods = cur.modules.filter { it.row == src.row }.sortedBy { it.slotIndex }
+        if (isPortraitLayout && !canFitInRow(cur, src.row, src.type)) {
+            val (row, newRowCount) = findFittingRow(cur, src.row + 1, src.type)
+            val nextSlot = (cur.modules.filter { it.row == row }.maxOfOrNull { it.slotIndex } ?: -1) + 1
+            val dup = src.copy(
+                id = "${src.type.name.lowercase()}_${UUID.randomUUID().toString().take(6)}",
+                row = row,
+                slotIndex = nextSlot
+            )
+            applyPatch(cur.copy(rowCount = newRowCount, modules = cur.modules + dup))
+            _uiState.update {
+                it.copy(
+                    selectedModuleId = dup.id,
+                    statusMessage = "Duplicated ${src.type.code} to Row ${row + 1} (Row ${src.row + 1} full)"
+                )
+            }
+            return
+        }
         val newSlot = src.slotIndex + 1
         val shifted = cur.modules.map { m ->
             if (m.row == src.row && m.slotIndex >= newSlot) m.copy(slotIndex = m.slotIndex + 1) else m
@@ -457,9 +513,17 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         val cur = _uiState.value.patch
         val target = cur.modules.firstOrNull { it.id == moduleId } ?: return
         if (targetRow != null && targetRow != target.row && targetRow in 0 until cur.rowCount) {
-            val nextSlot = (cur.modules.filter { it.row == targetRow }.maxOfOrNull { it.slotIndex } ?: -1) + 1
-            val updated = cur.modules.map { if (it.id == moduleId) it.copy(row = targetRow, slotIndex = nextSlot) else it }
-            applyPatch(cur.copy(modules = updated))
+            val (chosenRow, newRowCount) = if (isPortraitLayout && !canFitInRow(cur, targetRow, target.type, excludeId = moduleId)) {
+                findFittingRow(cur, targetRow + 1, target.type, excludeId = moduleId)
+            } else {
+                targetRow to cur.rowCount
+            }
+            val nextSlot = (cur.modules.filter { it.row == chosenRow && it.id != moduleId }.maxOfOrNull { it.slotIndex } ?: -1) + 1
+            val updated = cur.modules.map { if (it.id == moduleId) it.copy(row = chosenRow, slotIndex = nextSlot) else it }
+            applyPatch(cur.copy(rowCount = newRowCount, modules = updated))
+            if (isPortraitLayout && chosenRow != targetRow) {
+                _uiState.update { it.copy(statusMessage = "Row ${targetRow + 1} full in portrait — moved to Row ${chosenRow + 1}") }
+            }
             return
         }
         val rowMods = cur.modules.filter { it.row == target.row }.sortedBy { it.slotIndex }.toMutableList()
@@ -475,7 +539,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addRackRow() {
         val cur = _uiState.value.patch
-        if (cur.rowCount >= 4) return
+        if (cur.rowCount >= 8) return
         applyPatch(cur.copy(rowCount = cur.rowCount + 1))
         _uiState.update { it.copy(statusMessage = "Expanded case to ${cur.rowCount + 1} rows") }
     }
