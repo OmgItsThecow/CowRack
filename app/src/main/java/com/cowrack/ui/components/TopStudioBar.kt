@@ -107,14 +107,14 @@ fun TopStudioBar(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                contentDescription = "CowRack",
+                contentDescription = "CowRack Modular Synth",
                 modifier = Modifier
                     .size(26.dp)
                     .clip(RoundedCornerShape(6.dp))
             )
             Spacer(Modifier.width(6.dp))
             Column {
-                Text("COWRACK", color = CowRackColors.Amber, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text("COWRACK MODULAR SYNTH", color = CowRackColors.Amber, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
                 Text(
                     text = patchName,
                     color = CowRackColors.TextPrimary,

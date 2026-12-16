@@ -2,7 +2,7 @@
   <img src="assets/icon/app_icon.png" width="140" alt="CowRack Modular Synth Icon" />
 </p>
 
-# CowRack Modular Synth v2.0
+# CowRack Modular Synth
 
 **CowRack Modular Synth** is a native Android **Eurorack modular synthesizer** (Kotlin + Jetpack Compose + C++20 / Google Oboe low-latency AAudio + ARM NEON SIMD DSP engine) built to deliver everything **Hexen Modular Synthesizer** offers — and go far beyond with a sleek modern hardware-inspired UI, **native bidirectional Bluetooth LE (BLE) & USB MIDI**, **72 modules** (all 64 Hexen V2.38 modules + 8 CowRack exclusives), **8-voice polyphonic patch cables**, **Sub-Rack macro templates**, **Performance Morph Snapshots**, **CowLink LAN & Inter-App Sync**, and **free unlimited patch saving/exporting**.
 

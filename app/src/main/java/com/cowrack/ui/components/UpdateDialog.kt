@@ -67,7 +67,7 @@ fun UpdateDialog(
                     Icon(Icons.Default.SystemUpdate, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("CowRack Update Ready", color = CowRackColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("CowRack Modular Synth Update Ready", color = CowRackColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("v${AndroidAppUpdater.currentVersion} -> v${info.version}", color = CowRackColors.Turquoise, fontSize = 11.5.sp)
                     }
                     if (!isDownloading) {

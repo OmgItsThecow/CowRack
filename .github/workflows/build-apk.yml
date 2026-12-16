@@ -1,4 +1,4 @@
-name: Build & Release CowRack Android APK
+name: Build & Release CowRack Modular Synth Android APK
 
 on:
   push:
@@ -44,10 +44,10 @@ jobs:
             -PappVersionCode="${FULL_CODE}" \
             --no-daemon
 
-      - name: Upload CowRack APK Artifact
+      - name: Upload CowRack Modular Synth APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CowRack-debug-apk
+          name: CowRack-Modular-Synth-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release for Android Auto-Updates
@@ -56,9 +56,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VER: "1.1.${{ github.run_number }}"
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "CowRack-v${VER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "CowRack-Modular-Synth-v${VER}.apk"
           COMMIT_MSG=$(git log -1 --pretty=%B)
-          gh release create "v${VER}" "CowRack-v${VER}.apk" \
+          gh release create "v${VER}" "CowRack-Modular-Synth-v${VER}.apk" \
             --title "CowRack Modular Synth Android v${VER}" \
             --notes "Automated Android release v${VER} (supports in-app auto-update).
 

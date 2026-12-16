@@ -104,7 +104,7 @@ object AndroidAppUpdater {
             if (!isNewerVersion(cleanVer, currentVersion)) return@runCatching null
             if (!includeSkipped && getSkippedVersion(context) == cleanVer) return@runCatching null
 
-            val title = root["name"]?.jsonPrimitive?.content?.ifBlank { "CowRack $tag" } ?: "CowRack $tag"
+            val title = root["name"]?.jsonPrimitive?.content?.ifBlank { "CowRack Modular Synth $tag" } ?: "CowRack Modular Synth $tag"
             val notes = root["body"]?.jsonPrimitive?.content ?: ""
             val htmlUrl = root["html_url"]?.jsonPrimitive?.content ?: RELEASES_PAGE_URL
 
@@ -145,7 +145,7 @@ object AndroidAppUpdater {
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = runCatching {
         val urlStr = info.downloadUrl ?: error("No APK asset found in release ${info.tagName}")
-        val fileName = info.assetName ?: "CowRack-${info.version}.apk"
+        val fileName = info.assetName ?: "CowRack-Modular-Synth-${info.version}.apk"
         val outDir = File(context.cacheDir, "updates").apply { mkdirs() }
         outDir.listFiles()?.forEach { if (it.name != fileName) it.delete() }
         val outFile = File(outDir, fileName)
@@ -205,7 +205,7 @@ object AndroidAppUpdater {
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(settingsIntent)
-            return@runCatching "Allow \"Install unknown apps\" for CowRack, then tap Download & Install again."
+            return@runCatching "Allow \"Install unknown apps\" for CowRack Modular Synth, then tap Download & Install again."
         }
 
         val apkUri = FileProvider.getUriForFile(
@@ -219,7 +219,7 @@ object AndroidAppUpdater {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(installIntent)
-        "Launching Android installer for CowRack update..."
+        "Launching Android installer for CowRack Modular Synth update..."
     }
 
     fun openReleasePage(context: Context, url: String = RELEASES_PAGE_URL) {

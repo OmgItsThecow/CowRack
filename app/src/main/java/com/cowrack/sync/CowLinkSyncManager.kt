@@ -214,7 +214,7 @@ class CowLinkSyncManager(
                     val phase = currentBeatPhase()
                     val pkt = CowSyncPacket(
                         peerId = selfPeerId,
-                        appName = "CowRack",
+                        appName = "CowRack Modular Synth",
                         bpm = localBpm,
                         beatPhase = phase,
                         quantum = _state.value.quantum,
@@ -232,7 +232,7 @@ class CowLinkSyncManager(
                     runCatching {
                         val intent = Intent(ACTION_COWSUITE_SYNC).apply {
                             putExtra("packet", encoded)
-                            putExtra("app", "CowRack")
+                            putExtra("app", "CowRack Modular Synth")
                             putExtra("peerId", selfPeerId)
                             putExtra("bpm", localBpm)
                             putExtra("playing", localPlaying)

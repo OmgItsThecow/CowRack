@@ -790,7 +790,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
                 if (info != null) {
                     _uiState.update { it.copy(updateAvailable = info, updateStatusMessage = null) }
                 } else if (manual) {
-                    _uiState.update { it.copy(statusMessage = "CowRack v${AndroidAppUpdater.currentVersion} is up to date!") }
+                    _uiState.update { it.copy(statusMessage = "CowRack Modular Synth v${AndroidAppUpdater.currentVersion} is up to date!") }
                 }
             }.onFailure { err ->
                 if (manual) {

@@ -46,7 +46,7 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("CowRack Studio Manual", color = CowRackColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("CowRack Modular Synth Manual", color = CowRackColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Default.Close, "Close", tint = CowRackColors.TextSecondary)
                     }
@@ -73,7 +73,7 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                             body = "• Tap BLE MIDI in the top bar -> Scan BLE MIDI.\n" +
                                 "• Direct GATT high-priority connection works with M-VAVE SMC-PAD, SMK-37 Pro, SMK-25 Mini, WIDI, Korg, Akai, Roland, Arturia, etc.\n" +
                                 "• Bidirectional: patch any sequencer into MIDI OUT CV / OUT GT to drive external synths!\n" +
-                                "• Add MIDI:POLY for instant 4-voice polyphonic modular patches."
+                                "• Add MIDI:POLY for instant 8-voice polyphonic modular patches."
                         )
                     }
                     item {
