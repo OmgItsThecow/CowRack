@@ -2,49 +2,57 @@
   <img src="assets/icon/app_icon.png" width="140" alt="CowRack Modular Synth Icon" />
 </p>
 
-# CowRack Modular Synth
+# CowRack Modular Synth v2.0
 
-**CowRack Modular Synth** is a native Android **Eurorack modular synthesizer** (Kotlin + Jetpack Compose + 48 kHz 32-bit float DSP engine) built to deliver everything **Hexen Modular Synthesizer** offers — and go further with a sleek modern hardware-inspired UI, **native bidirectional Bluetooth LE (BLE) & USB MIDI**, **68 modules** (all 64 Hexen V2.38 modules + 4 CowRack exclusives), **free unlimited patch saving/exporting**, and **20-level Undo/Redo**.
-
----
-
-## Why CowRack Goes Beyond Hexen
-
-- **Modern Tactile Eurorack UI (No 3D Camera Friction)**: Deep obsidian & brushed anodized aluminum panels (`#0C0E12`–`#151820`), Spellchord turquoise (`#4FD1C5`) and analog amber (`#F2A63B`) legends, machined hex-nut jacks, smooth catenary signal-glow patch cables with opacity toggle (`0% / 35% / 86% / 100%`), pinch-to-zoom (`45%–155%`), and instant drag patching from **either direction** (Output → Input or Input → Output).
-- **Native Bidirectional BLE MIDI & USB MIDI**:
-  - Unfiltered low-latency BLE GATT scanner (`CONNECTION_PRIORITY_HIGH`, MTU 128) — works out of the box with controllers that omit the BLE-MIDI UUID in advertisements (M-VAVE **SMC-PAD**, **SMK-37 Pro**, **SMK-25 Mini**, Sinco, Cuvave, WIDI, Korg, Akai, Arturia, Roland, Yamaha).
-  - **Bidirectional MIDI OUT**: patch any CowRack sequencer into the `MIDI` module's `OUT CV` / `OUT GT` jacks to sequence external BLE or USB hardware synthesizers.
-  - **Long-Press Any Knob to MIDI CC Learn**: map any physical knob or fader to any parameter on any module in the rack, plus 16 dedicated CC Learn outputs on the `MIDI` module.
-  - **4-Voice Polyphonic MIDI (`MIDI:POLY`)**: CowRack-exclusive polyphonic voice allocator (`ROTATE`, `RESET`, `LOW`, `HIGH`, `UNISON`).
-- **Auto-Summing Stacked Inputs & 1-to-Many Outputs**: Plug multiple cables into a single input jack (sums cleanly) OR fan one output out to any number of inputs.
-- **Live OLED Meters & Physics Sequencers**: Real-time 256-pt Stereo FFT Spectrum + Scrolling Waterfall (`SPECTRUM`), dual triggered/XY Oscilloscope (`SCOPE`), swimming fish aquarium (`SEQ:FISH`), spinning lottery drum (`SEQ:LOTTO`), SP0256 formant vocal tract (`SPEECH`), 12-slice `SAMPLER`, 60-second `TAPE` cassette recorder with WAV import/export, and SomaFM/Shortwave `RADIO`.
-- **100% Free Saving, Exporting & 7 Factory Racks**: Save unlimited `.cowrack` patches locally, share/import `.cowrack` JSON files, and jump straight into 7 pre-patched factory racks.
+**CowRack Modular Synth** is a native Android **Eurorack modular synthesizer** (Kotlin + Jetpack Compose + C++20 / Google Oboe low-latency AAudio + ARM NEON SIMD DSP engine) built to deliver everything **Hexen Modular Synthesizer** offers — and go far beyond with a sleek modern hardware-inspired UI, **native bidirectional Bluetooth LE (BLE) & USB MIDI**, **72 modules** (all 64 Hexen V2.38 modules + 8 CowRack exclusives), **8-voice polyphonic patch cables**, **Sub-Rack macro templates**, **Performance Morph Snapshots**, **CowLink LAN & Inter-App Sync**, and **free unlimited patch saving/exporting**.
 
 ---
 
-## Module Catalog (68 Modules)
+## Why CowRack v2.0 Goes Beyond Hexen
+
+- **C++20 / Google Oboe (`AAudio` Exclusive) + ARM NEON SIMD DSP Core**: Ultra-low-latency native float Oboe audio stream paired with a lock-free SPSC stereo ring buffer and NEON SIMD kernels (`VCF`, `SUPERSAW`, block mixing, 5V soft clip), plus automatic `AudioTrack` runtime fallback and live backend/latency telemetry in the studio bar.
+- **True 8-Voice Polyphonic Patch Cables**: Patch `MIDI:POLY`'s polyphonic `POLY CV`, `POLY GT`, and `POLY VEL` jacks using a single multi-strand cable into `VCO`, `WT:VCO`, `PLUCK`, `SUPERSAW`, `FM:OP`, `VCF`, `VCA`, `ENV`, `QUANT`, `SLW`, `SPL`, and `TRANS` — with automatic poly-to-mono/stereo folding into mixers, FX, and `OUT` plus `8v` cable badges.
+- **4 Brand-New Exclusive Hardware Modules (72 Total Modules)**:
+  - **`PLUCK`**: 8-voice polyphonic Karplus-Strong plucked string + 4-band Modal Resonator physical modeling synth.
+  - **`WT:VCO`**: 8-voice polyphonic morphing 16-frame wavetable oscillator across 8 hardware banks + wavefolder + custom single-cycle WAV import (`WAV+`).
+  - **`MATHS`**: Make Noise–inspired dual Rise/Fall function generator (`RISE`/`FALL`/`CURVE`/`CYCLE`), dual attenuverters, and analog `SUM`, `INV`, `OR`, `AND`, `EOC`, `EOR` logic outputs.
+  - **`EQ:COMP`**: Stereo 4-band parametric EQ + VCA bus compressor with external `SC IN` sidechain pumping and live gain-reduction meter.
+- **Pre-Patched Sub-Racks & Multi-Select Rack Editing**: Enable `GROUP` mode to multi-select modules, duplicate sub-chains, move groups between rows, or save any selection as a reusable `.cowsub` Sub-Rack — alongside 4 built-in Sub-Racks (*West-Coast Acid Voice*, *8-Voice Poly Synth Core*, *Euclidean 3-Piece Drum Bus*, *Ambient Shimmer FX Chain*).
+- **Performance Morph Snapshots (`SCENES`)**: Capture up to 8 rack parameter scenes (`S1`–`S8`) per patch and perform seamless **A↔B crossfade morphing** with log-aware frequency/time interpolation and direct MIDI CC Learn on the Morph slider.
+- **CowLink LAN & CowSuite Inter-App Sync (`LINK`)**: Ableton Link–style Wi-Fi UDP multicast (`224.76.78.75:20808`) and Android broadcast bridge (`com.cowsuite.action.CLOCK_SYNC`) synchronizing tempo, beat phase, transport, and `QUANT` musical scales across devices as well as **CowDrums** and **Spellchord**.
+- **Modern Touch Ergonomics**:
+  - **Double-Tap / Focus Zoom View (`ModuleFocusSheet`)**: Oversized `58.dp` knobs, `-1% / +1%` micro-precision slider, enlarged OLED monitor, and 1-tap **Quick Patch Manager**.
+  - **Signal Path Tracer (`TRACE`)**: Isolates all upstream and downstream modules & cables for the selected module while dimming unrelated clutter.
+  - **Cable Color Modes**: Cycle palette, pick exact manual color swatches, or auto-color by Signal Type (`1V/Oct`, `Audio`, `Gate`, `CV`).
+- **Native Bidirectional BLE & USB MIDI + 8 Factory Racks**: Unfiltered low-latency BLE GATT scanner (M-VAVE **SMC-PAD**, **SMK-37 Pro**, **SMK-25 Mini**, Sinco, Cuvave, WIDI, etc.), MIDI OUT jacks on `MIDI`, per-knob MIDI CC Learn, 20-level Undo/Redo, and 8 built-in factory racks including *"8-Voice Poly Pluck & Wavetable Studio"*.
+
+---
+
+## Module Catalog (72 Modules)
 
 | Category | Modules |
 |---|---|
-| **Input / Output (10)** | `OUT`, `MIDI`, `MIDI:POLY` *(CowRack+)*, `KEYBD:1`, `KEYBD:2`, `TOUCH`, `BTNS`, `KNOBS`, `NOTES`, `INKEYS` |
-| **Signal Sources (11)** | `VCO` (PolyBLEP + FM + PWM + Sync), `SIN`, `NOISE` (White/Pink/Brown/Water), `PAD` (32 Vintage Banks), `DTMF`, `MIC`, `SAMPLER` (12-Slice + WAV), `SPEECH` (SP0256 Formant), `TAPE` (50–200% Speed + WAV), `RADIO` (SomaFM + Shortwave), `DRUM:VOICE` *(CowRack+ 7-Engine Perc)* |
-| **Synthesizers (3)** | `SUPERSAW` (1–9 Stereo Saws + CV ADSR), `UNISON` (16-Voice Super Synth), `FM:OP` *(CowRack+ 2-Op PM/FM)* |
-| **Clocks & Logic (5)** | `CLOCK` (6 Phase-Locked Clocks + Swing), `BINARY` (/2–/64), `CHANCE` (4-Ch Bernoulli), `LOGIC` (NOT/AND/OR/XOR), `EUCLID` *(CowRack+ 4-Ch Euclidean)* |
-| **Sequencers (10)** | `SEQ:STEP`, `SEQ:DRUM` (8×16), `SEQ:CHORD`, `SEQ:GRID` (8×8 Walker), `SEQ:ROLL`, `SEQ:RAND` (Turing), `SEQ:FISH` (Aquarium), `SEQ:LOTTO` (Tumbler), `SEQ:TECH` (303 Acid), `SEQ:TWEAK` (4×16 CV Lanes) |
-| **Utilities (14)** | `VCF` (ZDF SVF LP/BP/HP/Notch), `VCA`, `ENV` (ADSR + Exp + Cycle + EOC), `LFO`, `ATT`, `FLW`, `HOLD`, `MUX`, `LIM`, `QUANT` (10 Scales + Mask), `SOL` (9 Solfeggio Hz), `SLW`, `SPL` (1→4 + 1→2), `TRANS` |
-| **Effects (8)** | `FX:BIT`, `FX:DIST` (Tube/Hard/Fold/Rect), `FX:DLY1` (Ping-Pong + Sync), `FX:GRAIN` (Granular + Freeze), `FX:PHASE` (6-Stage), `FX:RVB1` (Hall), `FX:RVB2` (Shimmer FDN), `FX:VINYL` |
-| **Mixers & Notes (5)** | `ADD`, `FADE`, `LABEL`, `MIX:4`, `MIX:HEX` (6-Ch + Aux Send/Return) |
+| **Input / Output (10)** | `OUT`, `MIDI`, `MIDI:POLY` *(CowRack+ 8-Voice)*, `KEYBD:1`, `KEYBD:2`, `TOUCH`, `BTNS`, `KNOBS`, `NOTES`, `INKEYS` |
+| **Signal Sources (13)** | `VCO`, `SIN`, `NOISE`, `PAD`, `DTMF`, `MIC`, `SAMPLER`, `SPEECH`, `TAPE`, `RADIO`, `DRUM:VOICE` *(CowRack+)*, `PLUCK` *(CowRack+)*, `WT:VCO` *(CowRack+)* |
+| **Synthesizers (3)** | `SUPERSAW` (1–9 Stereo Saws + SIMD), `UNISON` (16-Voice), `FM:OP` *(CowRack+ 2-Op PM/FM)* |
+| **Clocks & Logic (5)** | `CLOCK`, `BINARY`, `CHANCE`, `LOGIC`, `EUCLID` *(CowRack+ 4-Ch Euclidean)* |
+| **Sequencers (10)** | `SEQ:STEP`, `SEQ:DRUM`, `SEQ:CHORD`, `SEQ:GRID`, `SEQ:ROLL`, `SEQ:RAND`, `SEQ:FISH`, `SEQ:LOTTO`, `SEQ:TECH`, `SEQ:TWEAK` |
+| **Utilities (15)** | `VCF` (SIMD + 8v), `VCA` (8v), `ENV` (8v), `LFO`, `ATT`, `FLW`, `HOLD`, `MUX`, `LIM`, `QUANT` (8v), `SOL` (8v), `SLW` (8v), `SPL` (8v), `TRANS` (8v), `MATHS` *(CowRack+)* |
+| **Effects (9)** | `FX:BIT`, `FX:DIST`, `FX:DLY1`, `FX:GRAIN`, `FX:PHASE`, `FX:RVB1`, `FX:RVB2`, `FX:VINYL`, `EQ:COMP` *(CowRack+ 4-Band EQ + SC Comp)* |
+| **Mixers & Notes (5)** | `ADD` (8v), `FADE`, `LABEL`, `MIX:4`, `MIX:HEX` |
 | **Meters (2)** | `SCOPE` (Dual + XY Lissajous), `SPECTRUM` (Stereo 256-pt FFT + Waterfall) |
 
 ---
 
 ## Build & Test
 
+Requires Android NDK `27.2.12479018` and CMake `3.22.1`.
+
 ```bash
 gradle testDebugUnitTest assembleDebug --no-daemon
 ```
 
-The signed debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. Automated CI builds & GitHub Releases run via [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml).
+The signed debug APK (containing `libcowrack_native.so` and `liboboe.so` across `arm64-v8a`, `armeabi-v7a`, and `x86_64`) is generated at `app/build/outputs/apk/debug/app-debug.apk`. Automated CI builds & GitHub Releases run via [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml).
 
 ## License
 

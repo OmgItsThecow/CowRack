@@ -14,6 +14,8 @@ class OutDsp(instanceId: String) : DspModule(instanceId, ModuleType.OUT) {
     @Volatile var peakR = 0f
         private set
 
+    private val foldL = FloatArray(DspMath.BLOCK_SIZE)
+    private val foldR = FloatArray(DspMath.BLOCK_SIZE)
     private val lowL = BiquadFilter()
     private val lowR = BiquadFilter()
     private val midL = BiquadFilter()
@@ -26,8 +28,9 @@ class OutDsp(instanceId: String) : DspModule(instanceId, ModuleType.OUT) {
     private var prevHigh = Float.NaN
 
     override fun process(ctx: DspContext) {
-        val inL = inBuf(0)
-        val inR = if (inputConnected[1]) inBuf(1) else inBuf(0) // mono-to-stereo normalled!
+        foldPolyToMonoInto(0, foldL)
+        if (inputConnected[1]) foldPolyToMonoInto(1, foldR) else System.arraycopy(foldL, 0, foldR, 0, DspMath.BLOCK_SIZE)
+
         val gain = 10f.pow(p(0) / 20f)
         val eqOn = p(1) >= 0.5f
         val lowDb = p(2)
@@ -50,13 +53,12 @@ class OutDsp(instanceId: String) : DspModule(instanceId, ModuleType.OUT) {
         var maxL = 0f
         var maxR = 0f
         for (i in 0 until DspMath.BLOCK_SIZE) {
-            var l = DspMath.sanitize(inL[i])
-            var r = DspMath.sanitize(inR[i])
+            var l = DspMath.sanitize(foldL[i])
+            var r = DspMath.sanitize(foldR[i])
             if (eqOn) {
                 l = highL.process(midL.process(lowL.process(l)))
                 r = highR.process(midR.process(lowR.process(r)))
             }
-            // Convert Eurorack +-5V nominal to normalized +-1.0 PCM
             var nL = (l / 5f) * gain
             var nR = (r / 5f) * gain
             if (softLim) {
@@ -111,10 +113,9 @@ class MidiDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI) {
         val extClocks = state.externalClockPulses.get()
         if (extClocks != prevExtClocks) {
             prevExtClocks = extClocks
-            clockPulseFrames = 192 // 4 ms crisp trigger pulse
+            clockPulseFrames = 192
         }
 
-        // Output buffers indices: 0=cv, 1=gate, 2=vel, 3=bend, 4=mod, 5=at, 6=clk, 7=run, 8..23=cc0..cc15
         val bCv = outBuf(0)
         val bGate = outBuf(1)
         val bVel = outBuf(2)
@@ -144,7 +145,6 @@ class MidiDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI) {
             outBuf(8 + slot).fill(v)
         }
 
-        // MIDI OUT transmitter: reads outCv (0), outGate (1), outVel (2)
         if (inputConnected[1]) {
             val outCvBuf = inBuf(0)
             val outGateBuf = inBuf(1)
@@ -171,9 +171,9 @@ class MidiDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI) {
 }
 
 class MidiPolyDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI_POLY) {
-    private val voiceNotes = IntArray(4) { -1 }
-    private val voiceAges = LongArray(4)
-    private val voiceVels = FloatArray(4) { 0.8f }
+    private val voiceNotes = IntArray(MAX_POLY_CHANNELS) { -1 }
+    private val voiceAges = LongArray(MAX_POLY_CHANNELS)
+    private val voiceVels = FloatArray(MAX_POLY_CHANNELS) { 0.8f }
     private var ageCounter = 0L
     private var rrCursor = 0
     private val activeNotesScratch = IntArray(32)
@@ -183,6 +183,13 @@ class MidiPolyDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI_PO
         val state = ctx.midiState
         val allocMode = p(1).roundToInt() // 0=ROTATE, 1=RESET, 2=LOW, 3=HIGH, 4=UNISON
         val uniDetune = p(2) / 12f
+        val voiceCount = p(3).roundToInt().coerceIn(1, MAX_POLY_CHANNELS)
+
+        // Poly cable outputs: 0=polyCv, 1=polyGate, 2=polyVel
+        outputPolyChannels[0] = voiceCount
+        outputPolyChannels[1] = voiceCount
+        outputPolyChannels[2] = voiceCount
+
         val count = state.snapshotActiveNotes(activeNotesScratch, activeVelsScratch)
 
         if (allocMode == 4) { // UNISON
@@ -190,26 +197,31 @@ class MidiPolyDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI_PO
             val baseCv = DspMath.midiToCv(note)
             val gate = if (state.gateHigh) 5f else 0f
             val vel = state.lastVelocity * 5f
-            val offsets = floatArrayOf(-1.5f, -0.5f, 0.5f, 1.5f)
-            for (v in 0..3) {
-                outBuf(v * 3).fill(baseCv + offsets[v] * uniDetune)
-                outBuf(v * 3 + 1).fill(gate)
-                outBuf(v * 3 + 2).fill(vel)
+            for (v in 0 until voiceCount) {
+                val offset = (v - (voiceCount - 1) * 0.5f) * uniDetune
+                val vCv = baseCv + offset
+                outputPolyBuffers[0][v].fill(vCv)
+                outputPolyBuffers[1][v].fill(gate)
+                outputPolyBuffers[2][v].fill(vel)
+                if (v < 4) {
+                    outBuf(3 + v * 3).fill(vCv)
+                    outBuf(3 + v * 3 + 1).fill(gate)
+                    outBuf(3 + v * 3 + 2).fill(vel)
+                }
             }
             return
         }
 
-        // Release voices whose notes are no longer active
-        for (v in 0..3) {
+        for (v in 0 until voiceCount) {
             val vn = voiceNotes[v]
             if (vn >= 0 && !state.activeNotes[vn]) {
                 voiceNotes[v] = -1
             }
         }
+        for (v in voiceCount until MAX_POLY_CHANNELS) voiceNotes[v] = -1
 
         if (allocMode == 2 || allocMode == 3) {
-            // LOW or HIGH priority
-            for (v in 0..3) {
+            for (v in 0 until voiceCount) {
                 val idx = if (allocMode == 2) v else (count - 1 - v)
                 if (idx in 0 until count) {
                     voiceNotes[v] = activeNotesScratch[idx]
@@ -219,11 +231,10 @@ class MidiPolyDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI_PO
                 }
             }
         } else {
-            // Assign newly held notes into free/oldest voices
             for (i in 0 until count) {
                 val n = activeNotesScratch[i]
                 var found = false
-                for (v in 0..3) {
+                for (v in 0 until voiceCount) {
                     if (voiceNotes[v] == n) {
                         voiceVels[v] = activeVelsScratch[i]
                         found = true
@@ -232,35 +243,44 @@ class MidiPolyDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIDI_PO
                 }
                 if (!found) {
                     var target = -1
-                    for (step in 0..3) {
-                        val cand = if (allocMode == 0) (rrCursor + step) % 4 else step
+                    for (step in 0 until voiceCount) {
+                        val cand = if (allocMode == 0) (rrCursor + step) % voiceCount else step
                         if (voiceNotes[cand] < 0) {
                             target = cand
                             break
                         }
                     }
                     if (target < 0) {
-                        // Steal oldest voice
                         var oldest = 0
-                        for (v in 1..3) if (voiceAges[v] < voiceAges[oldest]) oldest = v
+                        for (v in 1 until voiceCount) if (voiceAges[v] < voiceAges[oldest]) oldest = v
                         target = oldest
                     }
                     voiceNotes[target] = n
                     voiceVels[target] = activeVelsScratch[i]
                     voiceAges[target] = ++ageCounter
-                    rrCursor = (target + 1) % 4
+                    rrCursor = (target + 1) % voiceCount
                 }
             }
         }
 
-        for (v in 0..3) {
+        for (v in 0 until voiceCount) {
             val vn = voiceNotes[v]
             val cv = if (vn >= 0) DspMath.midiToCv(vn) else DspMath.midiToCv(state.lastNote)
             val gate = if (vn >= 0) 5f else 0f
             val vel = voiceVels[v] * 5f
-            outBuf(v * 3).fill(cv)
-            outBuf(v * 3 + 1).fill(gate)
-            outBuf(v * 3 + 2).fill(vel)
+            outputPolyBuffers[0][v].fill(cv)
+            outputPolyBuffers[1][v].fill(gate)
+            outputPolyBuffers[2][v].fill(vel)
+            if (v < 4) {
+                outBuf(3 + v * 3).fill(cv)
+                outBuf(3 + v * 3 + 1).fill(gate)
+                outBuf(3 + v * 3 + 2).fill(vel)
+            }
+        }
+        for (v in voiceCount until 4) {
+            outBuf(3 + v * 3).fill(DspMath.midiToCv(state.lastNote))
+            outBuf(3 + v * 3 + 1).fill(0f)
+            outBuf(3 + v * 3 + 2).fill(0f)
         }
     }
 

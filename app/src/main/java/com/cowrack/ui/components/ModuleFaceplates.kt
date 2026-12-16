@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.font.FontFamily
@@ -98,9 +100,13 @@ fun EurorackModuleCard(
     mappedCcSlots: IntArray,
     dragSourcePort: PortRef?,
     isSelected: Boolean,
+    groupSelectMode: Boolean = false,
+    isGroupSelected: Boolean = false,
+    isDimmedByTrace: Boolean = false,
     rowCount: Int,
     onSelect: () -> Unit,
     onDoubleTapFocus: () -> Unit,
+    onOpenFocusSheet: () -> Unit = onDoubleTapFocus,
     onParamChange: (String, Float, Boolean) -> Unit,
     onCustomDataChange: (String, String) -> Unit,
     onCommand: (String, String) -> Unit,
@@ -127,6 +133,7 @@ fun EurorackModuleCard(
         modifier = Modifier
             .width(panelWidth)
             .height(372.dp)
+            .graphicsLayer { alpha = if (isDimmedByTrace) 0.34f else 1f }
             .clip(RoundedCornerShape(6.dp))
             .background(
                 Brush.verticalGradient(
@@ -134,11 +141,19 @@ fun EurorackModuleCard(
                 )
             )
             .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) accent else CowRackColors.BorderHairline,
+                width = when {
+                    isGroupSelected -> 2.dp
+                    isSelected -> 1.5.dp
+                    else -> 1.dp
+                },
+                color = when {
+                    isGroupSelected -> CowRackColors.Amber
+                    isSelected -> accent
+                    else -> CowRackColors.BorderHairline
+                },
                 shape = RoundedCornerShape(6.dp)
             )
-            .pointerInput(module.id) {
+            .pointerInput(module.id, groupSelectMode) {
                 detectTapGestures(
                     onTap = { onSelect() },
                     onDoubleTap = { onDoubleTapFocus() }
@@ -150,7 +165,7 @@ fun EurorackModuleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .background(accent)
+                .background(if (isGroupSelected) CowRackColors.Amber else accent)
         )
 
         // Header Bar with Screws, Code, Badge, Overflow Menu
@@ -173,7 +188,19 @@ fun EurorackModuleCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (type.isCowRackExclusive) {
+            if (isGroupSelected) {
+                Text(
+                    text = "SEL",
+                    color = Color.Black,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(CowRackColors.Amber)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+                Spacer(Modifier.width(3.dp))
+            } else if (type.isCowRackExclusive) {
                 Text(
                     text = "COW+",
                     color = CowRackColors.Amber,
@@ -204,6 +231,11 @@ fun EurorackModuleCard(
                     onDismissRequest = { menuExpanded = false },
                     containerColor = CowRackColors.BgCard
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Focus / Zoom View", color = CowRackColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold) },
+                        leadingIcon = { Icon(Icons.Default.ZoomIn, null, tint = CowRackColors.Amber, modifier = Modifier.size(16.dp)) },
+                        onClick = { menuExpanded = false; onOpenFocusSheet() }
+                    )
                     DropdownMenuItem(
                         text = { Text("Move Left", color = CowRackColors.TextPrimary, fontSize = 13.sp) },
                         onClick = { menuExpanded = false; onMoveModule(-1, null) }
@@ -1448,6 +1480,155 @@ private fun ModuleCustomBody(
                     }
                 )
             }
+        }
+
+        ModuleType.PLUCK -> {
+            val eng = (module.params["engine"] ?: 0f).roundToInt()
+            val struct = module.params["structure"] ?: 0.35f
+            val brt = module.params["brightness"] ?: 0.65f
+            OledDisplayFrame(
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                borderColor = accent.copy(alpha = 0.45f)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                    Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        val cy = size.height * 0.5f
+                        val pts = 24
+                        val p = Path()
+                        for (k in 0 until pts) {
+                            val x = size.width * k / (pts - 1).toFloat()
+                            val env = 1f - k / (pts - 1f)
+                            val amp = sin(k * (1.2f + struct * 2.5f)) * env * (0.28f + brt * 0.65f) * cy
+                            if (k == 0) p.moveTo(x, cy + amp) else p.lineTo(x, cy + amp)
+                        }
+                        drawLine(Color.White.copy(alpha = 0.1f), Offset(0f, cy), Offset(size.width, cy))
+                        drawPath(p, accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (eng == 0) "STRING" else "MODAL",
+                            color = accent,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        SmallActionChip("STRUM", CowRackColors.Amber) {
+                            onCommand("strum", "")
+                        }
+                    }
+                }
+            }
+            StandardParamsGrid(module, accent, ccBindings, midiLearnTarget, onParamChange, onStartMidiLearn, knobSize = 33)
+        }
+
+        ModuleType.WT_VCO -> {
+            val bankIdx = (module.params["bank"] ?: 0f).roundToInt()
+            val bankName = module.type.params.firstOrNull()?.steppedLabels?.getOrNull(bankIdx) ?: "WT"
+            OledDisplayFrame(
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                borderColor = accent.copy(alpha = 0.45f)
+            ) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(bankName, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        SmallActionChip("WAV+", CowRackColors.Turquoise) { onImportWav() }
+                    }
+                    Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        val pts = telemetry.wavetablePreview
+                        val cy = size.height * 0.5f
+                        val p = Path()
+                        if (pts != null && pts.size >= 4) {
+                            for (k in pts.indices) {
+                                val x = size.width * k / (pts.size - 1).coerceAtLeast(1)
+                                val y = cy - pts[k].coerceIn(-1f, 1f) * (cy * 0.8f)
+                                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                            }
+                        } else {
+                            for (k in 0..31) {
+                                val x = size.width * k / 31f
+                                val y = cy - sin(k * 0.2f) * (cy * 0.7f)
+                                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                            }
+                        }
+                        drawPath(p, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                    }
+                }
+            }
+            StandardParamsGrid(module, accent, ccBindings, midiLearnTarget, onParamChange, onStartMidiLearn, knobSize = 33)
+        }
+
+        ModuleType.MATHS -> {
+            val r1 = (module.params["rise1"] ?: 0.02f).coerceIn(0.001f, 3f)
+            val f1 = (module.params["fall1"] ?: 0.28f).coerceIn(0.002f, 4f)
+            val r4 = (module.params["rise4"] ?: 0.05f).coerceIn(0.001f, 3f)
+            val f4 = (module.params["fall4"] ?: 0.45f).coerceIn(0.002f, 4f)
+            OledDisplayFrame(
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                borderColor = accent.copy(alpha = 0.45f)
+            ) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("FUNCTION / LOGIC", color = CowRackColors.TextSecondary, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        SmallActionChip("TRG1", CowRackColors.Turquoise) { onCommand("trig1", "") }
+                        SmallActionChip("TRG4", CowRackColors.Amber) { onCommand("trig4", "") }
+                    }
+                    Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        val mid = (r1 / (r1 + f1)).coerceIn(0.1f, 0.85f) * size.width
+                        val p1 = Path().apply {
+                            moveTo(0f, size.height * 0.9f)
+                            lineTo(mid, size.height * 0.14f)
+                            lineTo(size.width, size.height * 0.9f)
+                        }
+                        val mid4 = (r4 / (r4 + f4)).coerceIn(0.1f, 0.85f) * size.width
+                        val p4 = Path().apply {
+                            moveTo(0f, size.height * 0.9f)
+                            lineTo(mid4, size.height * 0.22f)
+                            lineTo(size.width, size.height * 0.9f)
+                        }
+                        drawPath(p1, CowRackColors.Turquoise, style = Stroke(width = 1.6f, cap = StrokeCap.Round))
+                        drawPath(p4, CowRackColors.Amber, style = Stroke(width = 1.6f, cap = StrokeCap.Round))
+                    }
+                }
+            }
+            StandardParamsGrid(module, accent, ccBindings, midiLearnTarget, onParamChange, onStartMidiLearn, knobSize = 29)
+        }
+
+        ModuleType.EQ_COMP -> {
+            val g1 = (module.params["lowDb"] ?: 1.5f) / 12f
+            val g2 = (module.params["lMidDb"] ?: 0f) / 12f
+            val g3 = (module.params["hMidDb"] ?: 0.5f) / 12f
+            val g4 = (module.params["highDb"] ?: 1.5f) / 12f
+            val gr = telemetry.gainReductionDb.coerceIn(0f, 18f)
+            OledDisplayFrame(
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                borderColor = accent.copy(alpha = 0.45f)
+            ) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("4-BAND EQ · COMP", color = accent, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                        Text("GR -${String.format("%.1f", gr)}dB", color = CowRackColors.Rose, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    }
+                    Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        val cy = size.height * 0.52f
+                        val scale = size.height * 0.36f
+                        val xs = floatArrayOf(0f, size.width * 0.22f, size.width * 0.48f, size.width * 0.76f, size.width)
+                        val ys = floatArrayOf(cy - g1 * scale, cy - g1 * scale, cy - g2 * scale, cy - g3 * scale, cy - g4 * scale)
+                        val p = Path().apply {
+                            moveTo(xs[0], ys[0])
+                            for (k in 1 until xs.size) lineTo(xs[k], ys[k])
+                        }
+                        drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, cy), Offset(size.width, cy))
+                        drawPath(p, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                        // Gain Reduction Bar along top
+                        val grW = (gr / 18f) * size.width
+                        if (grW > 1f) {
+                            drawRect(CowRackColors.Rose, Offset(size.width - grW, 0f), Size(grW, 3.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            StandardParamsGrid(module, accent, ccBindings, midiLearnTarget, onParamChange, onStartMidiLearn, knobSize = 30)
         }
 
         else -> {

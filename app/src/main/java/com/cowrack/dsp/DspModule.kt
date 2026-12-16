@@ -3,8 +3,6 @@ package com.cowrack.dsp
 import com.cowrack.model.ModuleType
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 data class AquariumFishVisual(
@@ -32,13 +30,15 @@ data class ModuleTelemetry(
     val fishList: List<AquariumFishVisual>? = null,
     val lottoBalls: List<LottoBallVisual>? = null,
     val waveformPreview: FloatArray? = null,
+    val wavetablePreview: FloatArray? = null,
     val playhead01: Float = 0f,
     val recording: Boolean = false,
     val playing: Boolean = false,
     val tapeSeconds: Float = 0f,
     val radioTrackInfo: String = "",
     val radioBufferFill: Float = 0.5f,
-    val customGridBits: Long = 0L
+    val customGridBits: Long = 0L,
+    val gainReductionDb: Float = 0f
 )
 
 data class EngineTelemetry(
@@ -46,7 +46,11 @@ data class EngineTelemetry(
     val vuRight: Float = 0f,
     val dspCpuLoad: Float = 0f,
     val cableRms: Map<String, Float> = emptyMap(),
-    val moduleTelemetry: Map<String, ModuleTelemetry> = emptyMap()
+    val cableChannels: Map<String, Int> = emptyMap(),
+    val moduleTelemetry: Map<String, ModuleTelemetry> = emptyMap(),
+    val audioBackendInfo: String = "AudioTrack 48kHz",
+    val audioLatencyMs: Float = 10.7f,
+    val xRunCount: Int = 0
 )
 
 interface MidiOutSink {
@@ -164,7 +168,6 @@ class DspContext(
     @Volatile var globalSyncPulse: Boolean = false
     @Volatile var muted: Boolean = false
 
-    // Live stereo microphone ring buffer written by AudioRecord thread
     private val micRingSize = 8192
     private val micRingL = FloatArray(micRingSize)
     private val micRingR = FloatArray(micRingSize)
@@ -200,11 +203,25 @@ abstract class DspModule(
     val instanceId: String,
     val type: ModuleType
 ) {
+    companion object {
+        const val MAX_POLY_CHANNELS = 8
+    }
+
     val inputPorts: List<String> = type.ports.filter { it.direction == com.cowrack.model.PortDirection.INPUT }.map { it.id }
     val outputPorts: List<String> = type.ports.filter { it.direction == com.cowrack.model.PortDirection.OUTPUT }.map { it.id }
 
-    val inputBuffers: Array<FloatArray> = Array(inputPorts.size) { FloatArray(DspMath.BLOCK_SIZE) }
-    val outputBuffers: Array<FloatArray> = Array(outputPorts.size) { FloatArray(DspMath.BLOCK_SIZE) }
+    // Preallocated 8-channel polyphonic port matrices; channel 0 aliases inputBuffers / outputBuffers!
+    val inputPolyBuffers: Array<Array<FloatArray>> = Array(inputPorts.size) {
+        Array(MAX_POLY_CHANNELS) { FloatArray(DspMath.BLOCK_SIZE) }
+    }
+    val outputPolyBuffers: Array<Array<FloatArray>> = Array(outputPorts.size) {
+        Array(MAX_POLY_CHANNELS) { FloatArray(DspMath.BLOCK_SIZE) }
+    }
+    val inputBuffers: Array<FloatArray> = Array(inputPorts.size) { p -> inputPolyBuffers[p][0] }
+    val outputBuffers: Array<FloatArray> = Array(outputPorts.size) { p -> outputPolyBuffers[p][0] }
+
+    val inputPolyChannels: IntArray = IntArray(inputPorts.size) { 1 }
+    val outputPolyChannels: IntArray = IntArray(outputPorts.size) { 1 }
     val inputConnected: BooleanArray = BooleanArray(inputPorts.size)
 
     private val inputIndexMap: Map<String, Int> = inputPorts.withIndex().associate { (i, id) -> id to i }
@@ -218,8 +235,42 @@ abstract class DspModule(
     fun outputIndex(portId: String): Int = outputIndexMap[portId] ?: -1
 
     fun clearInputs() {
-        for (buf in inputBuffers) buf.fill(0f)
+        for (p in inputPolyBuffers.indices) {
+            val chCount = inputPolyChannels[p].coerceIn(1, MAX_POLY_CHANNELS)
+            for (c in 0 until chCount) inputPolyBuffers[p][c].fill(0f)
+            inputPolyChannels[p] = 1
+        }
         inputConnected.fill(false)
+    }
+
+    protected fun maxInputPolyChannels(vararg portIndices: Int): Int {
+        var maxCh = 1
+        for (idx in portIndices) {
+            if (idx in inputConnected.indices && inputConnected[idx]) {
+                val c = inputPolyChannels[idx].coerceIn(1, MAX_POLY_CHANNELS)
+                if (c > maxCh) maxCh = c
+            }
+        }
+        return maxCh
+    }
+
+    protected fun foldPolyToMonoInto(portIdx: Int, outMono: FloatArray) {
+        val ch = inputPolyChannels[portIdx].coerceIn(1, MAX_POLY_CHANNELS)
+        if (ch == 1) {
+            System.arraycopy(inputPolyBuffers[portIdx][0], 0, outMono, 0, DspMath.BLOCK_SIZE)
+            return
+        }
+        val norm = 1f / sqrt(ch.toFloat())
+        outMono.fill(0f)
+        for (c in 0 until ch) {
+            val src = inputPolyBuffers[portIdx][c]
+            for (i in 0 until DspMath.BLOCK_SIZE) {
+                outMono[i] += src[i]
+            }
+        }
+        for (i in 0 until DspMath.BLOCK_SIZE) {
+            outMono[i] *= norm
+        }
     }
 
     fun setParam(paramId: String, value: Float) {
@@ -249,13 +300,17 @@ abstract class DspModule(
     fun blockRmsOutput(portId: String): Float {
         val idx = outputIndex(portId)
         if (idx < 0) return 0f
-        val buf = outputBuffers[idx]
+        val chCount = outputPolyChannels[idx].coerceIn(1, MAX_POLY_CHANNELS)
         var sumSq = 0f
-        for (i in buf.indices) {
-            val s = buf[i]
-            sumSq += s * s
+        val poly = outputPolyBuffers[idx]
+        for (c in 0 until chCount) {
+            val buf = poly[c]
+            for (i in buf.indices) {
+                val s = buf[i]
+                sumSq += s * s
+            }
         }
-        return sqrt(sumSq / buf.size)
+        return sqrt(sumSq / (DspMath.BLOCK_SIZE * chCount))
     }
 
     abstract fun process(ctx: DspContext)

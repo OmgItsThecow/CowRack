@@ -7,12 +7,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cowrack.data.FactoryPatches
 import com.cowrack.data.PatchRepository
+import com.cowrack.data.SubRackLibrary
 import com.cowrack.dsp.EngineTelemetry
 import com.cowrack.dsp.MidiOutSink
 import com.cowrack.dsp.ModularAudioEngine
 import com.cowrack.dsp.SamplerDsp
 import com.cowrack.dsp.TapeDsp
 import com.cowrack.dsp.WavCodec
+import com.cowrack.dsp.WtVcoDsp
 import com.cowrack.midi.CowRackMidiManager
 import com.cowrack.midi.MidiInputListener
 import com.cowrack.model.MidiCcBinding
@@ -22,9 +24,15 @@ import com.cowrack.model.MidiMessageLogEntry
 import com.cowrack.model.MidiTransportAction
 import com.cowrack.model.ModuleInstance
 import com.cowrack.model.ModuleType
+import com.cowrack.model.ParamSpec
 import com.cowrack.model.PatchCable
 import com.cowrack.model.PortDirection
 import com.cowrack.model.RackPatch
+import com.cowrack.model.RackSnapshot
+import com.cowrack.model.SignalKind
+import com.cowrack.model.SubRackTemplate
+import com.cowrack.sync.CowLinkSyncManager
+import com.cowrack.sync.LinkSyncState
 import com.cowrack.update.AndroidAppUpdater
 import com.cowrack.update.ReleaseUpdateInfo
 import kotlinx.coroutines.Dispatchers
@@ -34,15 +42,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.roundToInt
 
 data class RackUiState(
     val patch: RackPatch = FactoryPatches.defaultPatch(),
     val userPatches: List<RackPatch> = emptyList(),
+    val userSubRacks: List<SubRackTemplate> = emptyList(),
     val isPlaying: Boolean = true,
     val isMuted: Boolean = false,
     val cableOpacity: Float = 0.86f,
     val nextCableColorIdx: Int = 0,
+    val cableColorMode: Int = 0, // 0=Cycle, 1=Manual Palette, 2=By SignalKind
     val selectedModuleId: String? = null,
+    val focusedModuleId: String? = null,
+    val highlightSignalPath: Boolean = false,
+    val groupSelectMode: Boolean = false,
+    val groupSelectedIds: Set<String> = emptySet(),
+    val showPerformanceBar: Boolean = false,
+    val morphSceneA: Int = 0,
+    val morphSceneB: Int = 1,
+    val morphAmount: Float = 0f,
+    val morphCcBinding: Pair<Int, Int>? = null,
+    val learningMorphCc: Boolean = false,
+    val linkSyncState: LinkSyncState = LinkSyncState(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val midiLearnTarget: Pair<String, String>? = null, // (moduleId, paramId)
@@ -64,6 +88,21 @@ data class RackUiState(
 
 class RackViewModel(app: Application) : AndroidViewModel(app) {
 
+    companion object {
+        fun interpolateParamValue(spec: ParamSpec, vA: Float, vB: Float, t: Float): Float {
+            val clampedT = t.coerceIn(0f, 1f)
+            return when {
+                spec.steppedLabels.isNotEmpty() -> if (clampedT < 0.5f) vA else vB
+                spec.logarithmic && vA > 0f && vB > 0f -> {
+                    val lA = ln(vA.toDouble())
+                    val lB = ln(vB.toDouble())
+                    exp(lA + (lB - lA) * clampedT).toFloat().coerceIn(spec.min, spec.max)
+                }
+                else -> (vA + (vB - vA) * clampedT).coerceIn(spec.min, spec.max)
+            }
+        }
+    }
+
     private val repo = PatchRepository(app)
 
     private val _uiState = MutableStateFlow(RackUiState())
@@ -79,6 +118,46 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         _telemetry.value = tele
     }
 
+    val linkManager = CowLinkSyncManager(
+        context = app,
+        onRemoteBpmChanged = { bpm ->
+            val cur = _uiState.value.patch
+            var changed = false
+            val updated = cur.modules.map { m ->
+                if (m.type == ModuleType.CLOCK) {
+                    changed = true
+                    audioEngine.updateModuleParam(m.id, "bpm", bpm)
+                    m.copy(params = m.params + ("bpm" to bpm))
+                } else m
+            }
+            if (changed) {
+                val np = cur.copy(modules = updated)
+                repo.saveLastActivePatch(np)
+                _uiState.update { it.copy(patch = np) }
+            }
+        },
+        onRemotePlayChanged = { play ->
+            setPlaying(play, fromRemote = true)
+        },
+        onRemoteScaleChanged = { root, scaleIdx ->
+            val cur = _uiState.value.patch
+            var changed = false
+            val updated = cur.modules.map { m ->
+                if (m.type == ModuleType.QUANT) {
+                    changed = true
+                    audioEngine.updateModuleParam(m.id, "root", root.toFloat())
+                    audioEngine.updateModuleParam(m.id, "scale", scaleIdx.toFloat())
+                    m.copy(params = m.params + ("root" to root.toFloat()) + ("scale" to scaleIdx.toFloat()))
+                } else m
+            }
+            if (changed) {
+                val np = cur.copy(modules = updated)
+                repo.saveLastActivePatch(np)
+                _uiState.update { it.copy(patch = np) }
+            }
+        }
+    )
+
     private val midiListener = object : MidiInputListener {
         override fun onNoteOn(channel: Int, note: Int, velocity: Float) {
             audioEngine.context.midiState.noteOn(channel, note, velocity)
@@ -92,25 +171,40 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         override fun onControlChange(channel: Int, cc: Int, value: Float) {
             audioEngine.context.midiState.onCc(channel, cc, value)
 
-            val learn = _uiState.value.midiLearnTarget
-            if (learn != null) {
-                bindMidiCc(channel, cc, learn.first, learn.second)
+            val st = _uiState.value
+            if (st.learningMorphCc) {
                 _uiState.update {
                     it.copy(
-                        midiLearnTarget = null,
-                        statusMessage = "Mapped CC$cc (CH${channel + 1}) -> ${learn.second}"
+                        learningMorphCc = false,
+                        morphCcBinding = channel to cc,
+                        statusMessage = "Bound Morph Slider to CC$cc (CH${channel + 1})"
                     )
                 }
             } else {
-                // Apply any bound MIDI CC to target module parameters smoothly
-                val patch = _uiState.value.patch
-                val matches = patch.ccBindings.filter { it.cc == cc && (it.channel < 0 || it.channel == channel) }
-                if (matches.isNotEmpty()) {
-                    for (b in matches) {
-                        val mod = patch.modules.firstOrNull { it.id == b.moduleId } ?: continue
-                        val spec = mod.type.paramById(b.paramId) ?: continue
-                        val mapped = spec.min + (spec.max - spec.min) * value
-                        setModuleParam(b.moduleId, b.paramId, mapped, pushUndo = false)
+                val learn = st.midiLearnTarget
+                if (learn != null) {
+                    bindMidiCc(channel, cc, learn.first, learn.second)
+                    _uiState.update {
+                        it.copy(
+                            midiLearnTarget = null,
+                            statusMessage = "Mapped CC$cc (CH${channel + 1}) -> ${learn.second}"
+                        )
+                    }
+                } else {
+                    val morphBind = st.morphCcBinding
+                    if (morphBind != null && morphBind.second == cc && (morphBind.first < 0 || morphBind.first == channel)) {
+                        setMorphAmount(value)
+                    }
+                    // Apply any bound MIDI CC to target module parameters smoothly
+                    val patch = st.patch
+                    val matches = patch.ccBindings.filter { it.cc == cc && (it.channel < 0 || it.channel == channel) }
+                    if (matches.isNotEmpty()) {
+                        for (b in matches) {
+                            val mod = patch.modules.firstOrNull { it.id == b.moduleId } ?: continue
+                            val spec = mod.type.paramById(b.paramId) ?: continue
+                            val mapped = spec.min + (spec.max - spec.min) * value
+                            setModuleParam(b.moduleId, b.paramId, mapped, pushUndo = false)
+                        }
                     }
                 }
             }
@@ -168,12 +262,21 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
     init {
         val restored = repo.loadLastActivePatch() ?: FactoryPatches.defaultPatch()
         val savedList = repo.listUserPatches()
+        val savedSubRacks = repo.listSubRacks()
+        val initialBpm = restored.modules.firstOrNull { it.type == ModuleType.CLOCK }?.params?.get("bpm") ?: 124f
+        linkManager.updateLocalState(initialBpm, true)
         _uiState.update {
             it.copy(
                 patch = restored,
                 userPatches = savedList,
+                userSubRacks = savedSubRacks,
                 autoCheckUpdates = AndroidAppUpdater.isAutoCheckEnabled(app)
             )
+        }
+        viewModelScope.launch {
+            linkManager.state.collect { ls ->
+                _uiState.update { it.copy(linkSyncState = ls) }
+            }
         }
         audioEngine.setMidiOutSink(object : MidiOutSink {
             override fun sendNoteOn(channel: Int, note: Int, velocity: Int) = midiManager.sendNoteOn(channel, note, velocity)
@@ -199,6 +302,8 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         }
         audioEngine.updatePatch(newPatch)
         repo.saveLastActivePatch(newPatch)
+        val bpm = newPatch.modules.firstOrNull { it.type == ModuleType.CLOCK }?.params?.get("bpm") ?: linkManager.localBpm
+        linkManager.updateLocalState(bpm, _uiState.value.isPlaying)
         _uiState.update {
             it.copy(
                 patch = newPatch,
@@ -240,8 +345,11 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePlay() = setPlaying(!_uiState.value.isPlaying)
 
-    fun setPlaying(play: Boolean) {
+    fun setPlaying(play: Boolean, fromRemote: Boolean = false) {
         audioEngine.setGlobalPlay(play)
+        if (!fromRemote) {
+            linkManager.updateLocalState(linkManager.localBpm, play)
+        }
         _uiState.update { it.copy(isPlaying = play) }
     }
 
@@ -373,8 +481,23 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
     fun setModuleParam(moduleId: String, paramId: String, value: Float, pushUndo: Boolean = false) {
         audioEngine.updateModuleParam(moduleId, paramId, value)
         val cur = _uiState.value.patch
+        var targetType: ModuleType? = null
+        var updatedMod: ModuleInstance? = null
         val updated = cur.modules.map { m ->
-            if (m.id == moduleId) m.copy(params = m.params + (paramId to value)) else m
+            if (m.id == moduleId) {
+                targetType = m.type
+                m.copy(params = m.params + (paramId to value)).also { updatedMod = it }
+            } else m
+        }
+        if (targetType == ModuleType.CLOCK && paramId == "bpm") {
+            linkManager.updateLocalState(value, _uiState.value.isPlaying)
+        } else if (targetType == ModuleType.QUANT && (paramId == "root" || paramId == "scale")) {
+            val um = updatedMod
+            if (um != null) {
+                val r = (um.params["root"] ?: 0f).roundToInt()
+                val s = (um.params["scale"] ?: 2f).roundToInt()
+                linkManager.updateLocalScale(r, s)
+            }
         }
         val newPatch = cur.copy(modules = updated)
         if (pushUndo) {
@@ -423,7 +546,21 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (duplicate) return
 
-        val colorIdx = _uiState.value.nextCableColorIdx
+        val st = _uiState.value
+        val colorIdx = when (st.cableColorMode) {
+            1 -> st.nextCableColorIdx
+            2 -> {
+                val mod = cur.modules.firstOrNull { it.id == fromM }
+                val port = mod?.type?.ports?.firstOrNull { it.id == fromP }
+                when (port?.kind) {
+                    SignalKind.AUDIO -> 0
+                    SignalKind.CV_PITCH -> 1
+                    SignalKind.GATE_TRIG -> 2
+                    SignalKind.CV_MOD, null -> 3
+                }
+            }
+            else -> st.nextCableColorIdx
+        }
         val cable = PatchCable(
             id = "cab_${UUID.randomUUID().toString().take(6)}",
             fromModuleId = fromM,
@@ -433,7 +570,9 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
             colorIndex = colorIdx
         )
         applyPatch(cur.copy(cables = cur.cables + cable))
-        _uiState.update { it.copy(nextCableColorIdx = (colorIdx + 1) % 8) }
+        if (st.cableColorMode == 0) {
+            _uiState.update { it.copy(nextCableColorIdx = (colorIdx + 1) % 8) }
+        }
     }
 
     fun removeCable(cableId: String) {
@@ -537,6 +676,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
             when (val dsp = audioEngine.modulePool[moduleId]) {
                 is SamplerDsp -> dsp.loadWave(wave)
                 is TapeDsp -> dsp.loadWave(wave)
+                is WtVcoDsp -> dsp.loadCustomWavetable(wave)
             }
             _uiState.update { it.copy(statusMessage = "Loaded WAV (${wave.left.size / 48000f}s @ 48kHz)") }
         }
@@ -696,8 +836,300 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Focus Sheet, Trace Signal Path, Cable Color Controls
+    fun focusModule(moduleId: String?) {
+        _uiState.update {
+            it.copy(
+                focusedModuleId = moduleId,
+                selectedModuleId = moduleId ?: it.selectedModuleId
+            )
+        }
+    }
+
+    fun toggleHighlightSignalPath() {
+        val next = !_uiState.value.highlightSignalPath
+        _uiState.update {
+            it.copy(
+                highlightSignalPath = next,
+                statusMessage = if (next) "TRACE ON: tap any module to isolate its signal chain" else "TRACE OFF"
+            )
+        }
+    }
+
+    fun setCableColorMode(mode: Int) {
+        val m = mode.coerceIn(0, 2)
+        val label = when (m) {
+            1 -> "Manual Swatch Color"
+            2 -> "By Signal Type (1V/Oct, Audio, Gate, CV)"
+            else -> "Cycle All 8 Colors"
+        }
+        _uiState.update { it.copy(cableColorMode = m, statusMessage = "Cable Color: $label") }
+    }
+
+    fun selectCableColor(index: Int) {
+        _uiState.update {
+            it.copy(
+                nextCableColorIdx = index.coerceIn(0, 7),
+                cableColorMode = 1,
+                statusMessage = "Selected cable color #${index.coerceIn(0, 7) + 1}"
+            )
+        }
+    }
+
+    // Performance Morph Snapshots
+    fun togglePerformanceBar() {
+        _uiState.update { it.copy(showPerformanceBar = !it.showPerformanceBar) }
+    }
+
+    fun captureSnapshot(slot: Int, customName: String? = null) {
+        val s = slot.coerceIn(0, 7)
+        val cur = _uiState.value.patch
+        val captured = RackSnapshot(
+            slotIndex = s,
+            name = customName?.trim()?.ifEmpty { null } ?: "Scene ${s + 1}",
+            moduleParams = cur.modules.associate { it.id to it.params }
+        )
+        val updatedSnaps = (cur.snapshots.filterNot { it.slotIndex == s } + captured)
+            .sortedBy { it.slotIndex }
+        applyPatch(cur.copy(snapshots = updatedSnaps), pushUndo = false)
+        _uiState.update { it.copy(statusMessage = "Captured Scene S${s + 1}") }
+    }
+
+    fun recallSnapshot(slot: Int) {
+        val s = slot.coerceIn(0, 7)
+        val cur = _uiState.value.patch
+        val snap = cur.snapshots.firstOrNull { it.slotIndex == s }
+        if (snap == null) {
+            _uiState.update { it.copy(statusMessage = "Slot S${s + 1} is empty — tap STORE or long-press to capture") }
+            return
+        }
+        val updatedMods = cur.modules.map { mod ->
+            val stored = snap.moduleParams[mod.id]
+            if (stored != null) {
+                for ((k, v) in stored) audioEngine.updateModuleParam(mod.id, k, v)
+                mod.copy(params = mod.params + stored)
+            } else mod
+        }
+        val np = cur.copy(modules = updatedMods)
+        repo.saveLastActivePatch(np)
+        _uiState.update {
+            it.copy(
+                patch = np,
+                morphSceneA = s,
+                morphAmount = 0f,
+                statusMessage = "Recalled S${s + 1}: ${snap.name}"
+            )
+        }
+    }
+
+    fun cycleMorphSceneA() {
+        val st = _uiState.value
+        val slots = st.patch.snapshots.map { it.slotIndex }.sorted().ifEmpty { (0..7).toList() }
+        val nextIdx = (slots.indexOf(st.morphSceneA) + 1) % slots.size
+        _uiState.update { it.copy(morphSceneA = slots[nextIdx]) }
+    }
+
+    fun cycleMorphSceneB() {
+        val st = _uiState.value
+        val slots = st.patch.snapshots.map { it.slotIndex }.sorted().ifEmpty { (0..7).toList() }
+        val nextIdx = (slots.indexOf(st.morphSceneB) + 1) % slots.size
+        _uiState.update { it.copy(morphSceneB = slots[nextIdx]) }
+    }
+
+    fun setMorphAmount(t: Float) {
+        val clampedT = t.coerceIn(0f, 1f)
+        val st = _uiState.value
+        val cur = st.patch
+        val snapA = cur.snapshots.firstOrNull { it.slotIndex == st.morphSceneA }
+        val snapB = cur.snapshots.firstOrNull { it.slotIndex == st.morphSceneB }
+        if (snapA != null && snapB != null) {
+            val updatedMods = cur.modules.map { mod ->
+                val mapA = snapA.moduleParams[mod.id]
+                val mapB = snapB.moduleParams[mod.id]
+                if (mapA == null && mapB == null) {
+                    mod
+                } else {
+                    val newParams = HashMap(mod.params)
+                    for (spec in mod.type.params) {
+                        val vA = mapA?.get(spec.id)
+                        val vB = mapB?.get(spec.id)
+                        if (vA != null || vB != null) {
+                            val a = vA ?: (mod.params[spec.id] ?: spec.defaultValue)
+                            val b = vB ?: (mod.params[spec.id] ?: spec.defaultValue)
+                            val interp = interpolateParamValue(spec, a, b, clampedT)
+                            newParams[spec.id] = interp
+                            audioEngine.updateModuleParam(mod.id, spec.id, interp)
+                        }
+                    }
+                    mod.copy(params = newParams)
+                }
+            }
+            val np = cur.copy(modules = updatedMods)
+            repo.saveLastActivePatch(np)
+            _uiState.update { it.copy(patch = np, morphAmount = clampedT) }
+        } else {
+            _uiState.update { it.copy(morphAmount = clampedT) }
+        }
+    }
+
+    fun startMorphMidiLearn() {
+        _uiState.update {
+            it.copy(
+                learningMorphCc = true,
+                midiLearnTarget = null,
+                statusMessage = "Move a CC fader/knob to control Morph A<->B..."
+            )
+        }
+    }
+
+    fun clearMorphCcBinding() {
+        _uiState.update {
+            it.copy(
+                morphCcBinding = null,
+                learningMorphCc = false,
+                statusMessage = "Cleared Morph MIDI CC binding"
+            )
+        }
+    }
+
+    // Multi-Select Grouping & Sub-Racks
+    fun toggleGroupMode() {
+        val next = !_uiState.value.groupSelectMode
+        _uiState.update {
+            it.copy(
+                groupSelectMode = next,
+                groupSelectedIds = if (next) it.groupSelectedIds else emptySet(),
+                statusMessage = if (next) "GROUP mode: tap modules to multi-select" else null
+            )
+        }
+    }
+
+    fun toggleModuleInGroup(moduleId: String) {
+        _uiState.update { st ->
+            val next = if (moduleId in st.groupSelectedIds) st.groupSelectedIds - moduleId else st.groupSelectedIds + moduleId
+            st.copy(groupSelectedIds = next, selectedModuleId = moduleId)
+        }
+    }
+
+    fun clearGroupSelection() {
+        _uiState.update { it.copy(groupSelectedIds = emptySet(), groupSelectMode = false) }
+    }
+
+    fun duplicateSelectedGroup() {
+        val st = _uiState.value
+        val cur = st.patch
+        val ids = st.groupSelectedIds
+        if (ids.isEmpty()) return
+        val tmpl = SubRackLibrary.extractSubRack(cur, ids, "Group Copy") ?: return
+        val targetRow = cur.modules.firstOrNull { it.id in ids }?.row ?: 0
+        val res = SubRackLibrary.instantiateSubRack(tmpl, cur, targetRow, st.nextCableColorIdx)
+        applyPatch(res.patch, pushUndo = true)
+        _uiState.update {
+            it.copy(
+                groupSelectedIds = res.addedModuleIds.toSet(),
+                statusMessage = "Duplicated ${res.addedModuleIds.size} modules & internal cables"
+            )
+        }
+    }
+
+    fun moveSelectedGroupToRow(targetRow: Int) {
+        val st = _uiState.value
+        val cur = st.patch
+        val ids = st.groupSelectedIds
+        if (ids.isEmpty() || targetRow !in 0 until cur.rowCount) return
+        val baseSlot = (cur.modules.filter { it.row == targetRow && it.id !in ids }.maxOfOrNull { it.slotIndex } ?: -1) + 1
+        val movingSorted = cur.modules.filter { it.id in ids }.sortedWith(compareBy({ it.row }, { it.slotIndex }))
+        val newSlotMap = movingSorted.withIndex().associate { (i, m) -> m.id to (baseSlot + i) }
+        val updated = cur.modules.map { m ->
+            val ns = newSlotMap[m.id]
+            if (ns != null) m.copy(row = targetRow, slotIndex = ns) else m
+        }
+        applyPatch(cur.copy(modules = updated), pushUndo = true)
+        _uiState.update { it.copy(statusMessage = "Moved ${movingSorted.size} modules to Row ${targetRow + 1}") }
+    }
+
+    fun deleteSelectedGroup() {
+        val st = _uiState.value
+        val cur = st.patch
+        val ids = st.groupSelectedIds
+        if (ids.isEmpty()) return
+        val allOuts = cur.modules.filter { it.type == ModuleType.OUT }
+        val keepOutId = if (allOuts.isNotEmpty() && allOuts.all { it.id in ids }) allOuts.first().id else null
+        val removeIds = if (keepOutId != null) ids - keepOutId else ids
+        if (removeIds.isEmpty()) {
+            _uiState.update { it.copy(statusMessage = "Keep at least one Master OUT module in the rack") }
+            return
+        }
+        val remaining = cur.modules.filterNot { it.id in removeIds }
+        val remainingCables = cur.cables.filterNot { it.fromModuleId in removeIds || it.toModuleId in removeIds }
+        val remainingBindings = cur.ccBindings.filterNot { it.moduleId in removeIds }
+        applyPatch(cur.copy(modules = remaining, cables = remainingCables, ccBindings = remainingBindings), pushUndo = true)
+        _uiState.update {
+            it.copy(
+                groupSelectedIds = emptySet(),
+                selectedModuleId = null,
+                statusMessage = if (keepOutId != null) "Deleted ${removeIds.size} modules (kept OUT)" else "Deleted ${removeIds.size} modules"
+            )
+        }
+    }
+
+    fun saveSelectedAsSubRack(name: String, description: String = "") {
+        val st = _uiState.value
+        val tmpl = SubRackLibrary.extractSubRack(st.patch, st.groupSelectedIds, name, description)
+        if (tmpl == null) {
+            _uiState.update { it.copy(statusMessage = "Select at least one module to save a Sub-Rack") }
+            return
+        }
+        val saved = repo.saveSubRack(tmpl)
+        _uiState.update {
+            it.copy(
+                userSubRacks = repo.listSubRacks(),
+                groupSelectMode = false,
+                groupSelectedIds = emptySet(),
+                statusMessage = "Saved Sub-Rack \"${saved.name}\""
+            )
+        }
+    }
+
+    fun insertSubRack(template: SubRackTemplate, targetRow: Int = -1) {
+        val st = _uiState.value
+        val cur = st.patch
+        val row = if (targetRow in 0 until cur.rowCount) targetRow else {
+            val counts = IntArray(cur.rowCount) { r -> cur.modules.count { it.row == r } }
+            counts.indices.minByOrNull { counts[it] } ?: 0
+        }
+        val res = SubRackLibrary.instantiateSubRack(template, cur, row, st.nextCableColorIdx)
+        applyPatch(res.patch, pushUndo = true)
+        _uiState.update {
+            it.copy(
+                selectedModuleId = res.addedModuleIds.firstOrNull(),
+                statusMessage = "Inserted \"${template.name}\" (${res.addedModuleIds.size} modules) into Row ${row + 1}"
+            )
+        }
+    }
+
+    fun deleteUserSubRack(templateId: String) {
+        repo.deleteSubRack(templateId)
+        _uiState.update { it.copy(userSubRacks = repo.listSubRacks(), statusMessage = "Deleted Sub-Rack template") }
+    }
+
+    // CowLink LAN & Inter-App Sync
+    fun setLinkEnabled(enabled: Boolean) {
+        linkManager.setEnabled(enabled)
+        _uiState.update { it.copy(statusMessage = if (enabled) "CowLink Sync Enabled" else "CowLink Sync Off") }
+    }
+
+    fun setLinkScaleSync(enabled: Boolean) {
+        linkManager.setScaleSyncEnabled(enabled)
+    }
+
+    fun setLinkQuantum(q: Int) {
+        linkManager.setQuantum(q)
+    }
+
     override fun onCleared() {
         super.onCleared()
+        linkManager.stop()
         midiManager.close()
         audioEngine.stopEngine()
     }

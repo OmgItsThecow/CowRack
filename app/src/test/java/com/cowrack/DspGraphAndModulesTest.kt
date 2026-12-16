@@ -18,8 +18,8 @@ import kotlin.math.abs
 class DspGraphAndModulesTest {
 
     @Test
-    fun all68ModulesInstantiateAndProcessFiniteAudio() {
-        assertEquals(68, ModuleType.entries.size)
+    fun all72ModulesInstantiateAndProcessFiniteAudio() {
+        assertEquals(72, ModuleType.entries.size)
         val ctx = DspContext()
         for (type in ModuleType.entries) {
             val mod = DspModuleFactory.create("test_${type.name}", type)

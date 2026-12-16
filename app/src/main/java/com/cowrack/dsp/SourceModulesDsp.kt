@@ -8,16 +8,15 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
-    private var phase = 0f
-    private var prevSync = false
+    private val phases = FloatArray(MAX_POLY_CHANNELS)
+    private val prevSync = BooleanArray(MAX_POLY_CHANNELS)
     private val rng = XorShift32(instanceId.hashCode())
-    private var driftPhase = rng.nextFloat01()
+    private val driftPhases = FloatArray(MAX_POLY_CHANNELS) { rng.nextFloat01() }
 
     override fun process(ctx: DspContext) {
-        val pitchIn = inBuf(0)
-        val fmIn = inBuf(1)
-        val pwmIn = inBuf(2)
-        val syncIn = inBuf(3)
+        val chCount = maxInputPolyChannels(0, 1, 2, 3)
+        for (o in 0..3) outputPolyChannels[o] = chCount
+
         val hasPitch = inputConnected[0]
         val hasFm = inputConnected[1]
         val hasPw = inputConnected[2]
@@ -29,43 +28,52 @@ class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
         val basePw = p(3)
         val pwmAmt = p(4)
         val driftAmt = p(5)
-
-        val outSin = outBuf(0)
-        val outTri = outBuf(1)
-        val outSaw = outBuf(2)
-        val outPls = outBuf(3)
-
         val baseSemiOffset = coarseSemi / 12f + fineCents / 1200f
 
-        for (i in 0 until DspMath.BLOCK_SIZE) {
-            if (hasSync) {
-                val sHigh = syncIn[i] > 1.5f
-                if (sHigh && !prevSync) phase = 0f
-                prevSync = sHigh
+        for (v in 0 until chCount) {
+            val pitchIn = if (v < inputPolyChannels[0]) inputPolyBuffers[0][v] else inputPolyBuffers[0][0]
+            val fmIn = if (v < inputPolyChannels[1]) inputPolyBuffers[1][v] else inputPolyBuffers[1][0]
+            val pwmIn = if (v < inputPolyChannels[2]) inputPolyBuffers[2][v] else inputPolyBuffers[2][0]
+            val syncIn = if (v < inputPolyChannels[3]) inputPolyBuffers[3][v] else inputPolyBuffers[3][0]
+
+            val outSin = outputPolyBuffers[0][v]
+            val outTri = outputPolyBuffers[1][v]
+            val outSaw = outputPolyBuffers[2][v]
+            val outPls = outputPolyBuffers[3][v]
+
+            var ph = phases[v]
+            var dPh = driftPhases[v]
+            var pSync = prevSync[v]
+
+            for (i in 0 until DspMath.BLOCK_SIZE) {
+                if (hasSync) {
+                    val sHigh = syncIn[i] > 1.5f
+                    if (sHigh && !pSync) ph = 0f
+                    pSync = sHigh
+                }
+
+                dPh += 0.37f / DspMath.SAMPLE_RATE
+                if (dPh >= 1f) dPh -= 1f
+                val analogDrift = sin(dPh * DspMath.TWO_PI) * 0.008f * driftAmt
+
+                val pitchCv = (if (hasPitch) pitchIn[i] else 0f) + baseSemiOffset + analogDrift +
+                    (if (hasFm) fmIn[i] * fmAmt else 0f)
+                val freq = DspMath.cvToFreq(pitchCv).coerceIn(4f, 19_500f)
+                val dt = freq / DspMath.SAMPLE_RATE
+
+                ph += dt
+                if (ph >= 1f) ph -= 1f
+
+                val pw = (basePw + (if (hasPw) (pwmIn[i] / 5f) * pwmAmt else 0f)).coerceIn(0.05f, 0.95f)
+                outSin[i] = sin(ph * DspMath.TWO_PI) * 5f
+                outTri[i] = (1f - 4f * abs(ph - 0.5f)) * 5f
+                outSaw[i] = PolyBlep.saw(ph, dt) * 5f
+                outPls[i] = PolyBlep.pulse(ph, pw, dt) * 5f
             }
 
-            driftPhase += 0.37f / DspMath.SAMPLE_RATE
-            if (driftPhase >= 1f) driftPhase -= 1f
-            val analogDrift = sin(driftPhase * DspMath.TWO_PI) * 0.008f * driftAmt
-
-            val pitchCv = (if (hasPitch) pitchIn[i] else 0f) + baseSemiOffset + analogDrift +
-                (if (hasFm) fmIn[i] * fmAmt else 0f)
-            val freq = DspMath.cvToFreq(pitchCv).coerceIn(4f, 19_500f)
-            val dt = freq / DspMath.SAMPLE_RATE
-
-            phase += dt
-            if (phase >= 1f) phase -= 1f
-
-            val pw = (basePw + (if (hasPw) (pwmIn[i] / 5f) * pwmAmt else 0f)).coerceIn(0.05f, 0.95f)
-            val sinVal = sin(phase * DspMath.TWO_PI)
-            val triVal = 1f - 4f * abs(phase - 0.5f)
-            val sawVal = PolyBlep.saw(phase, dt)
-            val plsVal = PolyBlep.pulse(phase, pw, dt)
-
-            outSin[i] = sinVal * 5f
-            outTri[i] = triVal * 5f
-            outSaw[i] = sawVal * 5f
-            outPls[i] = plsVal * 5f
+            phases[v] = ph
+            driftPhases[v] = dPh
+            prevSync[v] = pSync
         }
     }
 }

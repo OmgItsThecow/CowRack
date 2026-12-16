@@ -27,6 +27,8 @@ object DspModuleFactory {
         ModuleType.TAPE -> TapeDsp(instanceId)
         ModuleType.RADIO -> RadioDsp(instanceId)
         ModuleType.DRUM_VOICE -> DrumVoiceDsp(instanceId)
+        ModuleType.PLUCK -> PluckDsp(instanceId)
+        ModuleType.WT_VCO -> WtVcoDsp(instanceId)
 
         // Synths
         ModuleType.SUPERSAW -> SupersawDsp(instanceId)
@@ -67,6 +69,7 @@ object DspModuleFactory {
         ModuleType.SLW -> SlwDsp(instanceId)
         ModuleType.SPL -> SplDsp(instanceId)
         ModuleType.TRANS -> TransDsp(instanceId)
+        ModuleType.MATHS -> MathsDsp(instanceId)
 
         // Effects
         ModuleType.FX_BIT -> FxBitDsp(instanceId)
@@ -77,6 +80,7 @@ object DspModuleFactory {
         ModuleType.FX_RVB1 -> FxRvb1Dsp(instanceId)
         ModuleType.FX_RVB2 -> FxRvb2Dsp(instanceId)
         ModuleType.FX_VINYL -> FxVinylDsp(instanceId)
+        ModuleType.EQ_COMP -> EqCompDsp(instanceId)
 
         // Mixers & Notes
         ModuleType.ADD -> AddDsp(instanceId)

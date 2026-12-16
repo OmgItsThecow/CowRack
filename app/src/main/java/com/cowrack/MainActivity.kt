@@ -29,10 +29,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,10 +55,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cowrack.dsp.ModuleTelemetry
+import com.cowrack.ui.components.LinkSyncDialog
 import com.cowrack.ui.components.ManualHelpDialog
 import com.cowrack.ui.components.MidiBluetoothDialog
 import com.cowrack.ui.components.ModuleBrowserDialog
+import com.cowrack.ui.components.ModuleFocusSheet
 import com.cowrack.ui.components.PatchLibraryDialog
+import com.cowrack.ui.components.PerformanceMorphBar
 import com.cowrack.ui.components.QuickPerformanceDock
 import com.cowrack.ui.components.RackCanvasView
 import com.cowrack.ui.components.TopStudioBar
@@ -99,6 +106,10 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     var targetAddRow by remember { mutableIntStateOf(-1) }
     var showPatches by remember { mutableStateOf(false) }
     var showMidiDialog by remember { mutableStateOf(false) }
+    var showLinkDialog by remember { mutableStateOf(false) }
+    var showSaveSubRackDialog by remember { mutableStateOf(false) }
+    var subRackName by remember { mutableStateOf("") }
+    var subRackDesc by remember { mutableStateOf("") }
     var showHelp by remember { mutableStateOf(false) }
     var pendingWavImportModId by remember { mutableStateOf<String?>(null) }
     var pendingWavExportModId by remember { mutableStateOf<String?>(null) }
@@ -189,8 +200,13 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                 dspCpuLoad = telemetry.dspCpuLoad,
                 vuLeft = telemetry.vuLeft,
                 vuRight = telemetry.vuRight,
+                audioBackendInfo = telemetry.audioBackendInfo,
                 connectedMidiCount = state.connectedMidiDevices.size,
                 showQuickDock = state.showQuickDock,
+                showPerformanceBar = state.showPerformanceBar,
+                groupSelectMode = state.groupSelectMode,
+                linkEnabled = state.linkSyncState.enabled,
+                linkPeerCount = state.linkSyncState.peers.size,
                 onTogglePlay = vm::togglePlay,
                 onSyncClocks = vm::triggerGlobalSync,
                 onToggleMute = vm::toggleMute,
@@ -204,9 +220,30 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                 onOpenPatches = { showPatches = true },
                 onOpenMidi = { showMidiDialog = true },
                 onToggleQuickDock = vm::toggleQuickDock,
+                onTogglePerformanceBar = vm::togglePerformanceBar,
+                onToggleGroupMode = vm::toggleGroupMode,
+                onOpenLinkDialog = { showLinkDialog = true },
                 onOpenHelp = { showHelp = true },
                 onCheckUpdates = { vm.checkForUpdates(manual = true) }
             )
+
+            if (state.showPerformanceBar) {
+                PerformanceMorphBar(
+                    snapshots = state.patch.snapshots,
+                    sceneA = state.morphSceneA,
+                    sceneB = state.morphSceneB,
+                    morphAmount = state.morphAmount,
+                    morphCcBinding = state.morphCcBinding,
+                    learningMorphCc = state.learningMorphCc,
+                    onRecallSnapshot = vm::recallSnapshot,
+                    onCaptureSnapshot = vm::captureSnapshot,
+                    onCycleSceneA = vm::cycleMorphSceneA,
+                    onCycleSceneB = vm::cycleMorphSceneB,
+                    onMorphChange = vm::setMorphAmount,
+                    onLearnMorphCc = vm::startMorphMidiLearn,
+                    onClearMorphCc = vm::clearMorphCcBinding
+                )
+            }
 
             // Active MIDI Learn Banner
             if (state.midiLearnTarget != null) {
@@ -244,10 +281,29 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                     telemetry = telemetry,
                     selectedModuleId = state.selectedModuleId,
                     cableOpacity = state.cableOpacity,
+                    groupSelectMode = state.groupSelectMode,
+                    groupSelectedIds = state.groupSelectedIds,
+                    highlightSignalPath = state.highlightSignalPath,
+                    nextCableColorIdx = state.nextCableColorIdx,
+                    cableColorMode = state.cableColorMode,
                     midiLearnTarget = state.midiLearnTarget,
                     midiLog = state.midiMonitorLog,
                     mappedCcSlots = vm.audioEngine.context.midiState.mappedCcSlot,
                     onSelectModule = vm::selectModule,
+                    onFocusModule = { id -> vm.focusModule(id) },
+                    onToggleGroupSelect = vm::toggleModuleInGroup,
+                    onDuplicateGroup = vm::duplicateSelectedGroup,
+                    onMoveGroupToRow = vm::moveSelectedGroupToRow,
+                    onDeleteGroup = vm::deleteSelectedGroup,
+                    onSaveGroupAsSubRack = {
+                        subRackName = ""
+                        subRackDesc = ""
+                        showSaveSubRackDialog = true
+                    },
+                    onClearGroup = vm::clearGroupSelection,
+                    onToggleHighlightPath = vm::toggleHighlightSignalPath,
+                    onSelectCableColor = vm::selectCableColor,
+                    onCycleCableColorMode = { vm.setCableColorMode((state.cableColorMode + 1) % 3) },
                     onParamChange = { mId, pId, v, push ->
                         if (pId == "run" && v >= 0.5f &&
                             state.patch.modules.any { it.id == mId && it.type.code == "MIC" } &&
@@ -300,8 +356,86 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     if (showModuleBrowser) {
         ModuleBrowserDialog(
             targetRow = targetAddRow,
+            userSubRacks = state.userSubRacks,
             onAddModule = vm::addModule,
+            onInsertSubRack = vm::insertSubRack,
+            onDeleteUserSubRack = vm::deleteUserSubRack,
             onDismiss = { showModuleBrowser = false }
+        )
+    }
+
+    state.focusedModuleId?.let { fId ->
+        val mod = state.patch.modules.firstOrNull { it.id == fId }
+        if (mod != null) {
+            val boundParams = state.patch.ccBindings.filter { it.moduleId == mod.id }.map { it.paramId }.toSet()
+            ModuleFocusSheet(
+                module = mod,
+                allModules = state.patch.modules,
+                cables = state.patch.cables,
+                cableChannels = telemetry.cableChannels,
+                telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
+                midiLearnTarget = state.midiLearnTarget,
+                ccBoundParamIds = boundParams,
+                highlightSignalPath = state.highlightSignalPath,
+                onToggleHighlightPath = vm::toggleHighlightSignalPath,
+                onParamChange = { pId, v, push -> vm.setModuleParam(mod.id, pId, v, push) },
+                onStartMidiLearn = { pId -> vm.startMidiCcLearn(mod.id, pId) },
+                onConnectPorts = { a, b -> vm.connectPorts(a.moduleId, a.portId, a.direction, b.moduleId, b.portId, b.direction) },
+                onRemoveCable = vm::removeCable,
+                onImportWav = {
+                    pendingWavImportModId = mod.id
+                    wavImportLauncher.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*"))
+                },
+                onDismiss = { vm.focusModule(null) }
+            )
+        }
+    }
+
+    if (showLinkDialog) {
+        LinkSyncDialog(
+            linkState = state.linkSyncState,
+            onSetEnabled = vm::setLinkEnabled,
+            onSetScaleSync = vm::setLinkScaleSync,
+            onSetQuantum = vm::setLinkQuantum,
+            onDismiss = { showLinkDialog = false }
+        )
+    }
+
+    if (showSaveSubRackDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveSubRackDialog = false },
+            containerColor = CowRackColors.BgPanel,
+            title = { Text("Save Group as Sub-Rack", color = CowRackColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Packages ${state.groupSelectedIds.size} selected modules & internal cables into a reusable Sub-Rack.",
+                        color = CowRackColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = subRackName,
+                        onValueChange = { subRackName = it },
+                        label = { Text("Sub-Rack Name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = subRackDesc,
+                        onValueChange = { subRackDesc = it },
+                        label = { Text("Description (optional)") },
+                        maxLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.saveSelectedAsSubRack(subRackName, subRackDesc)
+                    showSaveSubRackDialog = false
+                }) { Text("Save Sub-Rack", color = CowRackColors.Amber) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveSubRackDialog = false }) { Text("Cancel") }
+            }
         )
     }
 

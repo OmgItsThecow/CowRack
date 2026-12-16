@@ -14,12 +14,19 @@ class FxBitDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_BIT) {
     private var holdCounter = 0
     private var heldL = 0f
     private var heldR = 0f
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val baseBits = p(0)
         val baseDecim = p(1)
         val mix = p(2)
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val bitCv = inBuf(2); val rateCv = inBuf(3)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -45,13 +52,20 @@ class FxBitDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_BIT) {
 class FxDistDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DIST) {
     private val svfL = ZdfSvf()
     private val svfR = ZdfSvf()
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val mode = p(0).roundToInt().coerceIn(0, 3)
         val baseDrive = p(1)
         val tone = p(2)
         val mix = p(3)
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val drvCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -86,6 +100,8 @@ class FxDly1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DLY1) 
     private var prevClk = false
     private var samplesSinceClk = 24000f
     private var syncedMs = -1f
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val baseTimeL = p(0)
@@ -95,7 +111,12 @@ class FxDly1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DLY1) 
         val dampHz = p(4)
         val mix = p(5)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val timeCv = inBuf(2); val fbCv = inBuf(3); val clkIn = inBuf(4)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -167,6 +188,8 @@ class FxGrainDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_GRAIN
     private val gRate = FloatArray(numGrains) { 1f }
     private val gPan = FloatArray(numGrains) { 0.5f }
     private var spawnCounter = 0
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val sizeSec = p(0).coerceIn(0.015f, 0.5f)
@@ -176,7 +199,12 @@ class FxGrainDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_GRAIN
         val frozen = p(4) >= 0.5f || (inputConnected[4] && inBuf(4)[0] > 1.5f)
         val mix = p(5)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val pitchCv = inBuf(2); val posCv = inBuf(3)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -243,6 +271,8 @@ class FxPhaseDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_PHASE
     private var fbL = 0f
     private var fbR = 0f
     private var lfoPhase = 0f
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val rate = p(0)
@@ -251,7 +281,12 @@ class FxPhaseDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_PHASE
         val fb = p(3).coerceIn(-0.88f, 0.88f)
         val mix = p(4)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val freqCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -301,6 +336,8 @@ class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) 
     private val apsL = Array(2) { FloatArray(apLens[it]) }
     private val apsR = Array(2) { FloatArray(apLens[it] + 23) }
     private val apPosL = IntArray(2); private val apPosR = IntArray(2)
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val baseSize = p(0)
@@ -308,7 +345,12 @@ class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) 
         val width = p(2)
         val mix = p(3)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val sizeCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
@@ -372,6 +414,9 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
     private var shimWrite = 0
     private var shimReadA = 0f
     private var modPhase = 0f
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
+    private val t = FloatArray(4)
 
     override fun process(ctx: DspContext) {
         val decay = p(0).coerceIn(0.15f, 0.985f)
@@ -380,11 +425,15 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
         val dampHz = p(3)
         val mix = p(4)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val shimCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
-        val t = FloatArray(4)
         for (i in 0 until DspMath.BLOCK_SIZE) {
             modPhase += 0.65f / DspMath.SAMPLE_RATE
             if (modPhase >= 1f) modPhase -= 1f
@@ -446,6 +495,8 @@ class FxVinylDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_VINYL
     private var popEnv = 0f
     private val svfL = ZdfSvf()
     private val svfR = ZdfSvf()
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val crackle = p(0)
@@ -453,7 +504,12 @@ class FxVinylDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_VINYL
         val wow = p(2)
         val wear = p(3)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
+        val inL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
         val outL = outBuf(0); val outR = outBuf(1)
 
         val wearCutoff = DspMath.lerp(16_000f, 1800f, wear)
@@ -495,22 +551,48 @@ class FxVinylDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_VINYL
 class AddDsp(instanceId: String) : DspModule(instanceId, ModuleType.ADD) {
     override fun process(ctx: DspContext) {
         val g = p(0)
-        val i0 = inBuf(0); val i1 = inBuf(1); val i2 = inBuf(2); val i3 = inBuf(3)
-        val out = outBuf(0); val inv = outBuf(1)
-        for (i in 0 until DspMath.BLOCK_SIZE) {
-            val s = (i0[i] + i1[i] + i2[i] + i3[i]) * g
-            out[i] = s
-            inv[i] = -s
+        val chCount = maxInputPolyChannels(0, 1, 2, 3)
+        outputPolyChannels[0] = chCount
+        outputPolyChannels[1] = chCount
+        val ch0 = inputPolyChannels[0]; val ch1 = inputPolyChannels[1]
+        val ch2 = inputPolyChannels[2]; val ch3 = inputPolyChannels[3]
+        for (ch in 0 until chCount) {
+            val i0 = inputPolyBuffers[0][if (ch < ch0) ch else 0]
+            val i1 = inputPolyBuffers[1][if (ch < ch1) ch else 0]
+            val i2 = inputPolyBuffers[2][if (ch < ch2) ch else 0]
+            val i3 = inputPolyBuffers[3][if (ch < ch3) ch else 0]
+            val out = outputPolyBuffers[0][ch]
+            val inv = outputPolyBuffers[1][ch]
+            for (i in 0 until DspMath.BLOCK_SIZE) {
+                val s = (i0[i] + i1[i] + i2[i] + i3[i]) * g
+                out[i] = s
+                inv[i] = -s
+            }
         }
     }
 }
 
 class FadeDsp(instanceId: String) : DspModule(instanceId, ModuleType.FADE) {
+    private val sAL = FloatArray(DspMath.BLOCK_SIZE)
+    private val sAR = FloatArray(DspMath.BLOCK_SIZE)
+    private val sBL = FloatArray(DspMath.BLOCK_SIZE)
+    private val sBR = FloatArray(DspMath.BLOCK_SIZE)
+
     override fun process(ctx: DspContext) {
         val baseFade = p(0)
         val eqPow = p(1) >= 0.5f
-        val aL = inBuf(0); val aR = if (inputConnected[1]) inBuf(1) else inBuf(0)
-        val bL = inBuf(2); val bR = if (inputConnected[3]) inBuf(3) else inBuf(2)
+        val aL = if (inputPolyChannels[0] > 1) { foldPolyToMonoInto(0, sAL); sAL } else inBuf(0)
+        val aR = when {
+            !inputConnected[1] -> aL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, sAR); sAR }
+            else -> inBuf(1)
+        }
+        val bL = if (inputPolyChannels[2] > 1) { foldPolyToMonoInto(2, sBL); sBL } else inBuf(2)
+        val bR = when {
+            !inputConnected[3] -> bL
+            inputPolyChannels[3] > 1 -> { foldPolyToMonoInto(3, sBR); sBR }
+            else -> inBuf(3)
+        }
         val cv = inBuf(4)
         val oL = outBuf(0); val oR = outBuf(1)
 
@@ -539,6 +621,7 @@ class LabelDsp(instanceId: String) : DspModule(instanceId, ModuleType.LABEL) {
 
 class Mix4Dsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_4) {
     val muted = BooleanArray(4)
+    private val scratch = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun onUiCommand(command: String, arg: String) {
         if (command == "toggle_mute") {
@@ -555,7 +638,11 @@ class Mix4Dsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_4) {
             if (muted[ch] || !inputConnected[ch * 2]) continue
             val lvl = p(ch * 2)
             val basePan = p(ch * 2 + 1)
-            val inp = inBuf(ch * 2)
+            val inp = if (inputPolyChannels[ch * 2] > 1) {
+                foldPolyToMonoInto(ch * 2, scratch); scratch
+            } else {
+                inBuf(ch * 2)
+            }
             val panCv = inBuf(ch * 2 + 1)
             val hasPanCv = inputConnected[ch * 2 + 1]
             for (i in 0 until DspMath.BLOCK_SIZE) {
@@ -576,6 +663,9 @@ class Mix4Dsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_4) {
 class MixHexDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_HEX) {
     val muted = BooleanArray(6)
     val soloed = BooleanArray(6)
+    private val scratch = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchAuxL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchAuxR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun onUiCommand(command: String, arg: String) {
         val ch = arg.toIntOrNull()?.takeIf { it in 0..5 } ?: return
@@ -589,7 +679,8 @@ class MixHexDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_HEX) 
         val master = p(18)
         val anySolo = soloed.any { it }
 
-        val auxRetL = inBuf(12); val auxRetR = inBuf(13)
+        val auxRetL = if (inputPolyChannels[12] > 1) { foldPolyToMonoInto(12, scratchAuxL); scratchAuxL } else inBuf(12)
+        val auxRetR = if (inputPolyChannels[13] > 1) { foldPolyToMonoInto(13, scratchAuxR); scratchAuxR } else inBuf(13)
         val auxSndL = outBuf(0); val auxSndR = outBuf(1)
         val outL = outBuf(2); val outR = outBuf(3)
         auxSndL.fill(0f); auxSndR.fill(0f); outL.fill(0f); outR.fill(0f)
@@ -600,7 +691,11 @@ class MixHexDsp(instanceId: String) : DspModule(instanceId, ModuleType.MIX_HEX) 
             val lvl = p(ch * 3)
             val basePan = p(ch * 3 + 1)
             val auxAmt = p(ch * 3 + 2)
-            val inp = inBuf(ch * 2)
+            val inp = if (inputPolyChannels[ch * 2] > 1) {
+                foldPolyToMonoInto(ch * 2, scratch); scratch
+            } else {
+                inBuf(ch * 2)
+            }
             val panCv = inBuf(ch * 2 + 1)
             val hasPanCv = inputConnected[ch * 2 + 1]
 
@@ -634,13 +729,21 @@ class ScopeDsp(instanceId: String) : DspModule(instanceId, ModuleType.SCOPE) {
     private var wp = 0
     private val snap1 = FloatArray(traceLen)
     private val snap2 = FloatArray(traceLen)
+    private val scratch1 = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratch2 = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val step = p(0).roundToInt().coerceIn(1, 12)
         val gain = p(1)
-        val ch1 = inBuf(0); val ch2 = inBuf(1)
-        System.arraycopy(ch1, 0, outBuf(0), 0, DspMath.BLOCK_SIZE)
-        System.arraycopy(ch2, 0, outBuf(1), 0, DspMath.BLOCK_SIZE)
+        val polyCh1 = inputPolyChannels[0].coerceIn(1, MAX_POLY_CHANNELS)
+        val polyCh2 = inputPolyChannels[1].coerceIn(1, MAX_POLY_CHANNELS)
+        outputPolyChannels[0] = polyCh1
+        outputPolyChannels[1] = polyCh2
+        for (c in 0 until polyCh1) System.arraycopy(inputPolyBuffers[0][c], 0, outputPolyBuffers[0][c], 0, DspMath.BLOCK_SIZE)
+        for (c in 0 until polyCh2) System.arraycopy(inputPolyBuffers[1][c], 0, outputPolyBuffers[1][c], 0, DspMath.BLOCK_SIZE)
+
+        val ch1 = if (polyCh1 > 1) { foldPolyToMonoInto(0, scratch1); scratch1 } else inBuf(0)
+        val ch2 = if (polyCh2 > 1) { foldPolyToMonoInto(1, scratch2); scratch2 } else inBuf(1)
 
         for (i in 0 until DspMath.BLOCK_SIZE) {
             ring1[wp] = (ch1[i] / 5f * gain).coerceIn(-1f, 1f)
@@ -682,6 +785,8 @@ class SpectrumDsp(instanceId: String) : DspModule(instanceId, ModuleType.SPECTRU
     private val tempBandsR = FloatArray(numBands)
     private val waterfall = ArrayDeque<FloatArray>(24)
     private var blockCounter = 0
+    private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
+    private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
     override fun process(ctx: DspContext) {
         val mode = p(0).roundToInt().coerceIn(0, 4) // 0=MIX, 1=MONO L, 2=MONO R, 3=ST BAR, 4=ST WFL
@@ -689,9 +794,20 @@ class SpectrumDsp(instanceId: String) : DspModule(instanceId, ModuleType.SPECTRU
         val avg = p(2).coerceIn(0f, 0.94f)
         val speed = p(3).roundToInt().coerceIn(0, 2)
 
-        val inL = inBuf(0); val inR = if (inputConnected[1]) inBuf(1) else inBuf(0)
-        System.arraycopy(inL, 0, outBuf(0), 0, DspMath.BLOCK_SIZE)
-        System.arraycopy(inR, 0, outBuf(1), 0, DspMath.BLOCK_SIZE)
+        val polyCh0 = inputPolyChannels[0].coerceIn(1, MAX_POLY_CHANNELS)
+        val polyCh1 = if (inputConnected[1]) inputPolyChannels[1].coerceIn(1, MAX_POLY_CHANNELS) else polyCh0
+        outputPolyChannels[0] = polyCh0
+        outputPolyChannels[1] = polyCh1
+        for (c in 0 until polyCh0) System.arraycopy(inputPolyBuffers[0][c], 0, outputPolyBuffers[0][c], 0, DspMath.BLOCK_SIZE)
+        val rSrcIdx = if (inputConnected[1]) 1 else 0
+        for (c in 0 until polyCh1) System.arraycopy(inputPolyBuffers[rSrcIdx][c], 0, outputPolyBuffers[1][c], 0, DspMath.BLOCK_SIZE)
+
+        val inL = if (polyCh0 > 1) { foldPolyToMonoInto(0, scratchL); scratchL } else inBuf(0)
+        val inR = when {
+            !inputConnected[1] -> inL
+            inputPolyChannels[1] > 1 -> { foldPolyToMonoInto(1, scratchR); scratchR }
+            else -> inBuf(1)
+        }
 
         for (i in 0 until DspMath.BLOCK_SIZE) {
             val sL = inL[i] / 5f

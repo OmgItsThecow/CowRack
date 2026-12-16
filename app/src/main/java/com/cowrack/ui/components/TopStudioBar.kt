@@ -27,11 +27,14 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,8 +63,13 @@ fun TopStudioBar(
     dspCpuLoad: Float,
     vuLeft: Float,
     vuRight: Float,
+    audioBackendInfo: String = "AudioTrack 48kHz",
     connectedMidiCount: Int,
     showQuickDock: Boolean,
+    showPerformanceBar: Boolean = false,
+    groupSelectMode: Boolean = false,
+    linkEnabled: Boolean = false,
+    linkPeerCount: Int = 0,
     onTogglePlay: () -> Unit,
     onSyncClocks: () -> Unit,
     onToggleMute: () -> Unit,
@@ -72,6 +80,9 @@ fun TopStudioBar(
     onOpenPatches: () -> Unit,
     onOpenMidi: () -> Unit,
     onToggleQuickDock: () -> Unit,
+    onTogglePerformanceBar: () -> Unit = {},
+    onToggleGroupMode: () -> Unit = {},
+    onOpenLinkDialog: () -> Unit = {},
     onOpenHelp: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
@@ -159,6 +170,30 @@ fun TopStudioBar(
         // Patches
         TopChip("PATCHES", CowRackColors.TextPrimary, Icons.Default.FolderOpen) { onOpenPatches() }
 
+        // Scenes / Morph Bar Toggle
+        TopChip(
+            label = "SCENES",
+            color = if (showPerformanceBar) CowRackColors.Turquoise else CowRackColors.TextSecondary,
+            icon = Icons.Default.Tune,
+            highlighted = showPerformanceBar
+        ) { onTogglePerformanceBar() }
+
+        // Group Multi-Select Toggle
+        TopChip(
+            label = "GROUP",
+            color = if (groupSelectMode) CowRackColors.Amber else CowRackColors.TextSecondary,
+            icon = Icons.Default.SelectAll,
+            highlighted = groupSelectMode
+        ) { onToggleGroupMode() }
+
+        // CowLink LAN & Inter-App Sync Pill
+        TopChip(
+            label = if (linkPeerCount > 0) "LINK ($linkPeerCount)" else "LINK",
+            color = if (linkEnabled) CowRackColors.Emerald else CowRackColors.TextSecondary,
+            icon = Icons.Default.Link,
+            highlighted = linkEnabled
+        ) { onOpenLinkDialog() }
+
         // BLE & USB MIDI Pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -209,7 +244,7 @@ fun TopStudioBar(
 
         TopChip("PANIC", CowRackColors.Rose, Icons.Default.WarningAmber) { onPanic() }
 
-        // Mini Master VU + DSP %
+        // Mini Master VU + DSP % + Native Audio Backend Latency Readout
         Column(
             horizontalAlignment = Alignment.End,
             modifier = Modifier
@@ -218,13 +253,21 @@ fun TopStudioBar(
                 .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 3.dp)
         ) {
-            Text(
-                text = "DSP ${(dspCpuLoad * 100f).roundToInt()}%",
-                color = if (dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = audioBackendInfo,
+                    color = CowRackColors.TextSecondary,
+                    fontSize = 7.5.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "DSP ${(dspCpuLoad * 100f).roundToInt()}%",
+                    color = if (dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
+                    fontSize = 8.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 MiniLevelStrip(vuLeft)
                 MiniLevelStrip(vuRight)

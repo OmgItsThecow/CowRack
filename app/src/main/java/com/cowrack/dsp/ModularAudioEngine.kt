@@ -17,14 +17,16 @@ import com.cowrack.model.RackPatch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.LockSupport
 import kotlin.math.roundToInt
 
 /**
  * Compiled topological DSP graph that supports:
  * - Arbitrary 1-to-many stacked outputs
  * - Automatic summing on many-to-1 stacked inputs
+ * - 1..8-voice polyphonic patch cables with automatic mono->poly broadcasting
  * - Feedback cycles resolved deterministically with 1-block (2.67 ms) delay memory
- * - Pure JVM execution for deterministic unit tests as well as real-time AudioTrack rendering
+ * - Pure JVM execution for deterministic unit tests as well as Oboe / AudioTrack rendering
  */
 class CompiledRackGraph(
     val orderedModules: List<DspModule>,
@@ -134,11 +136,24 @@ class CompiledRackGraph(
             m.clearInputs()
             val edges = incomingByModule[m.instanceId].orEmpty()
             for (e in edges) {
-                val srcBuf = e.fromModule.outputBuffers[e.fromPortIdx]
-                val dstBuf = m.inputBuffers[e.toPortIdx]
+                val srcCh = e.fromModule.outputPolyChannels[e.fromPortIdx].coerceIn(1, DspModule.MAX_POLY_CHANNELS)
+                val prevCh = if (m.inputConnected[e.toPortIdx]) m.inputPolyChannels[e.toPortIdx] else 1
+                val dstCh = maxOf(prevCh, srcCh)
+                if (m.inputConnected[e.toPortIdx] && prevCh == 1 && dstCh > 1) {
+                    val ch0 = m.inputPolyBuffers[e.toPortIdx][0]
+                    for (c in 1 until dstCh) {
+                        System.arraycopy(ch0, 0, m.inputPolyBuffers[e.toPortIdx][c], 0, DspMath.BLOCK_SIZE)
+                    }
+                }
+                m.inputPolyChannels[e.toPortIdx] = dstCh
                 m.inputConnected[e.toPortIdx] = true
-                for (i in 0 until DspMath.BLOCK_SIZE) {
-                    dstBuf[i] += srcBuf[i]
+
+                val srcPoly = e.fromModule.outputPolyBuffers[e.fromPortIdx]
+                val dstPoly = m.inputPolyBuffers[e.toPortIdx]
+                for (c in 0 until dstCh) {
+                    val srcBuf = srcPoly[if (srcCh == 1) 0 else c]
+                    val dstBuf = dstPoly[c]
+                    NativeAudioBridge.mixAddBlock(dstBuf, srcBuf, 1f, DspMath.BLOCK_SIZE)
                 }
             }
             m.process(ctx)
@@ -435,6 +450,57 @@ class ModularAudioEngine(
 
     private fun audioLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val oboeActive = NativeAudioBridge.startOboe(DspMath.SAMPLE_RATE.toInt())
+        if (oboeActive) {
+            try {
+                runOboeProducerLoop()
+            } finally {
+                NativeAudioBridge.stopOboe()
+            }
+            return
+        }
+        runAudioTrackLoop()
+    }
+
+    private fun runOboeProducerLoop() {
+        val ringCapacity = 16_384
+        val targetBufferedFrames = 512
+        val sumL = FloatArray(DspMath.BLOCK_SIZE)
+        val sumR = FloatArray(DspMath.BLOCK_SIZE)
+        val blockBudgetNs = (DspMath.BLOCK_SIZE.toDouble() / 48000.0 * 1_000_000_000.0)
+        var telemetryTick = 0
+        var cpuEma = 0f
+
+        while (running.get()) {
+            val availWrite = NativeAudioBridge.availableWriteFrames()
+            val buffered = (ringCapacity - availWrite).coerceAtLeast(0)
+            if (buffered < targetBufferedFrames && availWrite >= DspMath.BLOCK_SIZE) {
+                val t0 = System.nanoTime()
+                val graph = compiledGraph.get()
+                if (graph != null) {
+                    graph.renderBlock(context, null, sumL, sumR)
+                } else {
+                    sumL.fill(0f)
+                    sumR.fill(0f)
+                }
+                val t1 = System.nanoTime()
+                val load = ((t1 - t0).toDouble() / blockBudgetNs).toFloat().coerceIn(0f, 1.5f)
+                cpuEma = cpuEma * 0.9f + load * 0.1f
+
+                NativeAudioBridge.writeStereoBlock(sumL, sumR, DspMath.BLOCK_SIZE)
+
+                telemetryTick++
+                if (telemetryTick >= 12 && graph != null) {
+                    telemetryTick = 0
+                    publishTelemetry(graph, cpuEma, oboeActive = true)
+                }
+            } else {
+                LockSupport.parkNanos(750_000L)
+            }
+        }
+    }
+
+    private fun runAudioTrackLoop() {
         val bufferFrames = 512
         val minBytes = AudioTrack.getMinBufferSize(
             48000,
@@ -488,7 +554,7 @@ class ModularAudioEngine(
                 telemetryTick++
                 if (telemetryTick >= 12 && graph != null) { // ~31 Hz UI telemetry update
                     telemetryTick = 0
-                    publishTelemetry(graph, cpuEma)
+                    publishTelemetry(graph, cpuEma, oboeActive = false)
                 }
             }
         } finally {
@@ -496,7 +562,7 @@ class ModularAudioEngine(
         }
     }
 
-    private fun publishTelemetry(graph: CompiledRackGraph, cpuLoad: Float) {
+    private fun publishTelemetry(graph: CompiledRackGraph, cpuLoad: Float, oboeActive: Boolean) {
         var vuL = 0f
         var vuR = 0f
         for (o in graph.outModules) {
@@ -508,9 +574,11 @@ class ModularAudioEngine(
             modTele[m.instanceId] = m.buildTelemetry()
         }
         val cableLevels = HashMap<String, Float>(graph.cables.size)
+        val cableChannels = HashMap<String, Int>(graph.cables.size)
         for (edges in graph.incomingByModule.values) {
             for (e in edges) {
                 cableLevels[e.cableId] = (e.fromModule.blockRmsOutput(e.fromPortId) / 5f).coerceIn(0f, 1f)
+                cableChannels[e.cableId] = e.fromModule.outputPolyChannels[e.fromPortIdx].coerceIn(1, DspModule.MAX_POLY_CHANNELS)
             }
         }
         onTelemetry(
@@ -519,7 +587,11 @@ class ModularAudioEngine(
                 vuRight = vuR.coerceIn(0f, 1f),
                 dspCpuLoad = cpuLoad,
                 cableRms = cableLevels,
-                moduleTelemetry = modTele
+                cableChannels = cableChannels,
+                moduleTelemetry = modTele,
+                audioBackendInfo = if (oboeActive) NativeAudioBridge.backendInfo() else "AudioTrack 48kHz",
+                audioLatencyMs = if (oboeActive) NativeAudioBridge.latencyMs() else 10.7f,
+                xRunCount = if (oboeActive) NativeAudioBridge.xRunCount() else 0
             )
         )
     }

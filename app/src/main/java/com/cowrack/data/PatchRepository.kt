@@ -3,6 +3,7 @@ package com.cowrack.data
 import android.content.Context
 import android.net.Uri
 import com.cowrack.model.RackPatch
+import com.cowrack.model.SubRackTemplate
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -20,6 +21,9 @@ class PatchRepository(private val context: Context) {
 
     private val patchesDir: File
         get() = File(context.filesDir, "patches").apply { if (!exists()) mkdirs() }
+
+    private val subRacksDir: File
+        get() = File(context.filesDir, "subracks").apply { if (!exists()) mkdirs() }
 
     fun listUserPatches(): List<RackPatch> {
         val files = patchesDir.listFiles { _, name -> name.endsWith(".cowrack") || name.endsWith(".json") }
@@ -39,6 +43,26 @@ class PatchRepository(private val context: Context) {
     fun deleteUserPatch(patchId: String) {
         val safeName = patchId.replace(Regex("[^A-Za-z0-9_-]"), "_")
         File(patchesDir, "$safeName.cowrack").delete()
+    }
+
+    fun listSubRacks(): List<SubRackTemplate> {
+        val files = subRacksDir.listFiles { _, name -> name.endsWith(".cowsub") || name.endsWith(".json") }
+            ?: return emptyList()
+        return files.mapNotNull { f ->
+            runCatching { json.decodeFromString<SubRackTemplate>(f.readText()) }.getOrNull()
+        }.sortedByDescending { it.createdAtMs }
+    }
+
+    fun saveSubRack(template: SubRackTemplate): SubRackTemplate {
+        val stamped = template.copy(createdAtMs = System.currentTimeMillis())
+        val safeName = stamped.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        File(subRacksDir, "$safeName.cowsub").writeText(json.encodeToString(stamped))
+        return stamped
+    }
+
+    fun deleteSubRack(templateId: String) {
+        val safeName = templateId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        File(subRacksDir, "$safeName.cowsub").delete()
     }
 
     fun saveLastActivePatch(patch: RackPatch) {

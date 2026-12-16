@@ -138,11 +138,14 @@ enum class ModuleType(
     ),
     MIDI_POLY(
         code = "MIDI:POLY",
-        displayName = "Polyphonic MIDI Allocator",
+        displayName = "8-Voice Polyphonic MIDI",
         category = ModuleCategory.IO,
-        hpWidth = 20,
-        description = "CowRack exclusive 4-voice polyphonic BLE/USB MIDI voice allocator with Rotate, Reset, Low, High, and Unison modes.",
+        hpWidth = 22,
+        description = "CowRack exclusive up to 8-voice polyphonic BLE/USB MIDI allocator with 8-ch Poly Cables (P-CV/P-GT/P-VL) plus 4 discrete voice jacks.",
         ports = listOf(
+            outPort("polyCv", "P-CV", SignalKind.CV_PITCH),
+            outPort("polyGate", "P-GT", SignalKind.GATE_TRIG),
+            outPort("polyVel", "P-VL", SignalKind.CV_MOD),
             outPort("cv1", "CV 1", SignalKind.CV_PITCH),
             outPort("gate1", "GT 1", SignalKind.GATE_TRIG),
             outPort("vel1", "VL 1", SignalKind.CV_MOD),
@@ -159,9 +162,10 @@ enum class ModuleType(
         params = listOf(
             knob("channel", "CH", 0f, 16f, 0f, steppedLabels = listOf("OMNI") + (1..16).map { "$it" }),
             knob("mode", "ALLOC", 0f, 4f, 0f, steppedLabels = listOf("ROTATE", "RESET", "LOW", "HIGH", "UNISON")),
-            knob("detune", "UNI DET", 0f, 0.5f, 0.08f, "st")
+            knob("detune", "UNI DET", 0f, 0.5f, 0.08f, "st"),
+            knob("voices", "VOICES", 1f, 8f, 4f, steppedLabels = (1..8).map { "${it}V" })
         ),
-        searchTags = listOf("polyphony", "chords", "bluetooth", "ble", "midi"),
+        searchTags = listOf("polyphony", "poly cable", "chords", "bluetooth", "ble", "midi"),
         isCowRackExclusive = true
     ),
     KEYBD_1(
@@ -549,6 +553,60 @@ enum class ModuleType(
             knob("level", "LVL", 0f, 1.5f, 1f)
         ),
         searchTags = listOf("kick", "snare", "hat", "drums", "percussion", "808", "909"),
+        isCowRackExclusive = true
+    ),
+    PLUCK(
+        code = "PLUCK",
+        displayName = "Physical Pluck & Modal",
+        category = ModuleCategory.SOURCES,
+        hpWidth = 18,
+        description = "CowRack exclusive 8-voice polyphonic Karplus-Strong plucked string & 4-band Modal Resonator for organic strings, bells, and marimbas.",
+        ports = listOf(
+            inPort("pitch", "1V/O", SignalKind.CV_PITCH),
+            inPort("strum", "STRUM", SignalKind.GATE_TRIG),
+            inPort("excite", "EXCITE", SignalKind.AUDIO),
+            inPort("structCv", "STR CV", SignalKind.CV_MOD),
+            inPort("brightCv", "BRT CV", SignalKind.CV_MOD),
+            outPort("outL", "OUT L", SignalKind.AUDIO),
+            outPort("outR", "OUT R", SignalKind.AUDIO)
+        ),
+        params = listOf(
+            knob("engine", "MODEL", 0f, 1f, 0f, steppedLabels = listOf("STRING", "MODAL")),
+            knob("structure", "STRUCT", 0f, 1f, 0.35f),
+            knob("brightness", "BRIGHT", 0f, 1f, 0.65f),
+            knob("damping", "DAMP", 0.05f, 0.99f, 0.78f),
+            knob("position", "PICK", 0.05f, 0.95f, 0.25f),
+            knob("gain", "GAIN", 0f, 1.5f, 0.95f)
+        ),
+        searchTags = listOf("karplus", "rings", "modal", "physical", "guitar", "bell", "poly"),
+        isCowRackExclusive = true
+    ),
+    WT_VCO(
+        code = "WT:VCO",
+        displayName = "Morphing Wavetable VCO",
+        category = ModuleCategory.SOURCES,
+        hpWidth = 18,
+        description = "CowRack exclusive 8-voice polyphonic wavetable oscillator with 8 morphing 16-frame banks, wavefolder, sub-osc, and custom WAV table import.",
+        ports = listOf(
+            inPort("pitch", "1V/O", SignalKind.CV_PITCH),
+            inPort("posCv", "POS CV", SignalKind.CV_MOD),
+            inPort("foldCv", "FOLD CV", SignalKind.CV_MOD),
+            inPort("fm", "FM", SignalKind.CV_MOD),
+            outPort("out", "OUT", SignalKind.AUDIO),
+            outPort("sub", "SUB", SignalKind.AUDIO)
+        ),
+        params = listOf(
+            knob(
+                "bank", "BANK", 0f, 8f, 0f,
+                steppedLabels = listOf("HARMONIC", "FORMANT", "ACID", "METAL", "ORGAN", "FOLD", "PWM", "CHOIR", "CUSTOM")
+            ),
+            knob("pos", "MORPH", 0f, 1f, 0.25f),
+            knob("coarse", "FREQ", -24f, 24f, 0f, "st"),
+            knob("fine", "FINE", -100f, 100f, 0f, "ct"),
+            knob("fold", "FOLD", 0f, 1f, 0.15f),
+            knob("subLvl", "SUB", 0f, 1f, 0.35f)
+        ),
+        searchTags = listOf("wavetable", "serum", "morph", "wavefolder", "poly"),
         isCowRackExclusive = true
     ),
 
@@ -1255,6 +1313,43 @@ enum class ModuleType(
         ),
         searchTags = listOf("octave", "pitch shift", "transpose")
     ),
+    MATHS(
+        code = "MATHS",
+        displayName = "Dual Function & Logic",
+        category = ModuleCategory.UTILITIES,
+        hpWidth = 20,
+        description = "CowRack exclusive West-Coast dual Rise/Fall function generator (CH1/CH4), dual attenuverters (CH2/CH3), and analog SUM, INV, OR/MAX, AND/MIN, EOC/EOR logic.",
+        ports = listOf(
+            inPort("in1", "IN 1", SignalKind.CV_MOD),
+            inPort("trig1", "TRG 1", SignalKind.GATE_TRIG),
+            inPort("in2", "IN 2", SignalKind.CV_MOD),
+            inPort("in3", "IN 3", SignalKind.CV_MOD),
+            inPort("in4", "IN 4", SignalKind.CV_MOD),
+            inPort("trig4", "TRG 4", SignalKind.GATE_TRIG),
+            outPort("ch1", "CH 1", SignalKind.CV_MOD),
+            outPort("ch4", "CH 4", SignalKind.CV_MOD),
+            outPort("sum", "SUM", SignalKind.CV_MOD),
+            outPort("inv", "INV", SignalKind.CV_MOD),
+            outPort("orMax", "OR", SignalKind.CV_MOD),
+            outPort("andMin", "AND", SignalKind.CV_MOD),
+            outPort("eoc", "EOC", SignalKind.GATE_TRIG),
+            outPort("eor", "EOR", SignalKind.GATE_TRIG)
+        ),
+        params = listOf(
+            knob("rise1", "RISE 1", 0.001f, 3f, 0.02f, "s", logarithmic = true),
+            knob("fall1", "FALL 1", 0.002f, 4f, 0.28f, "s", logarithmic = true),
+            knob("curve1", "CRV 1", 0f, 1f, 0.55f),
+            knob("cycle1", "CYC 1", 0f, 1f, 0f, steppedLabels = listOf("TRIG", "CYCLE")),
+            knob("att2", "CH 2", -2f, 2f, 0.5f, "x"),
+            knob("att3", "CH 3", -2f, 2f, -0.5f, "x"),
+            knob("rise4", "RISE 4", 0.001f, 3f, 0.05f, "s", logarithmic = true),
+            knob("fall4", "FALL 4", 0.002f, 4f, 0.45f, "s", logarithmic = true),
+            knob("curve4", "CRV 4", 0f, 1f, 0.55f),
+            knob("cycle4", "CYC 4", 0f, 1f, 0f, steppedLabels = listOf("TRIG", "CYCLE"))
+        ),
+        searchTags = listOf("maths", "make noise", "function", "slew", "envelope", "lfo", "or", "and"),
+        isCowRackExclusive = true
+    ),
 
     // ==================== EFFECTS (8) ====================
     FX_BIT(
@@ -1433,6 +1528,33 @@ enum class ModuleType(
             knob("wear", "WEAR", 0f, 1f, 0.35f)
         ),
         searchTags = listOf("lofi", "vinyl", "record", "warmth", "dust", "flutter")
+    ),
+    EQ_COMP(
+        code = "EQ:COMP",
+        displayName = "4-Band EQ & SC Comp",
+        category = ModuleCategory.EFFECTS,
+        hpWidth = 20,
+        description = "CowRack exclusive stereo 4-band parametric EQ + VCA bus compressor with external sidechain key input (SC IN) for tight pumping mixes.",
+        ports = listOf(
+            inPort("inL", "IN L", SignalKind.AUDIO),
+            inPort("inR", "IN R", SignalKind.AUDIO),
+            inPort("scIn", "SC IN", SignalKind.AUDIO),
+            outPort("outL", "OUT L", SignalKind.AUDIO),
+            outPort("outR", "OUT R", SignalKind.AUDIO)
+        ),
+        params = listOf(
+            knob("lowDb", "LOW", -12f, 12f, 1.5f, "dB"),
+            knob("lMidDb", "LO MID", -12f, 12f, 0f, "dB"),
+            knob("hMidDb", "HI MID", -12f, 12f, 0.5f, "dB"),
+            knob("highDb", "HIGH", -12f, 12f, 1.5f, "dB"),
+            knob("threshDb", "THRESH", -36f, 0f, -14f, "dB"),
+            knob("ratio", "RATIO", 1f, 16f, 4f),
+            knob("attack", "ATT", 0.001f, 0.25f, 0.01f, "s", logarithmic = true),
+            knob("release", "REL", 0.02f, 1.2f, 0.16f, "s", logarithmic = true),
+            knob("makeupDb", "MAKEUP", 0f, 15f, 2f, "dB")
+        ),
+        searchTags = listOf("eq", "compressor", "sidechain", "mastering", "ducking"),
+        isCowRackExclusive = true
     ),
 
     // ==================== MIXERS & NOTES (5) ====================

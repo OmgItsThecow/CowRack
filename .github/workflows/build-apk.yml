@@ -23,6 +23,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Install Android NDK 27.2 & CMake 3.22
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -30,10 +35,10 @@ jobs:
 
       - name: Run Unit Tests & Assemble Signed Updateable APK
         env:
-          VER_NAME: "1.0.${{ github.run_number }}"
+          VER_NAME: "1.1.${{ github.run_number }}"
           VER_CODE: "${{ github.run_number }}"
         run: |
-          FULL_CODE=$((10000 + VER_CODE))
+          FULL_CODE=$((10100 + VER_CODE))
           gradle testDebugUnitTest assembleDebug \
             -PappVersionName="${VER_NAME}" \
             -PappVersionCode="${FULL_CODE}" \
@@ -49,7 +54,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VER: "1.0.${{ github.run_number }}"
+          VER: "1.1.${{ github.run_number }}"
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk "CowRack-v${VER}.apk"
           COMMIT_MSG=$(git log -1 --pretty=%B)

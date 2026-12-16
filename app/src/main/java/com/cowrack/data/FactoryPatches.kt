@@ -4,12 +4,14 @@ import com.cowrack.model.ModuleInstance
 import com.cowrack.model.ModuleType
 import com.cowrack.model.PatchCable
 import com.cowrack.model.RackPatch
+import com.cowrack.model.RackSnapshot
 
 object FactoryPatches {
 
     val ALL: List<RackPatch> by lazy {
         listOf(
             acidWestCoastGroove(),
+            polyPluckWavetableStudio(),
             supersawShimmerPad(),
             euclideanTechnoKit(),
             aquariumAmbientDream(),
@@ -44,7 +46,7 @@ object FactoryPatches {
     private fun acidWestCoastGroove() = RackPatch(
         id = "factory_acid_groove",
         name = "Acid West-Coast Groove",
-        description = "CLOCK -> 303 SEQ:TECH -> PolyBLEP VCO + ZDF VCF -> ENV/VCA -> Ping-Pong Delay + Hall Reverb + Scope. Also wired for BLE MIDI!",
+        description = "CLOCK -> 303 SEQ:TECH -> PolyBLEP VCO + ZDF VCF -> ENV/VCA -> Ping-Pong Delay + Hall Reverb + Scope. Includes A/B Morph Scenes!",
         rowCount = 2,
         modules = listOf(
             mod("midi1", ModuleType.MIDI, 0, 0),
@@ -78,6 +80,28 @@ object FactoryPatches {
             cab("c16", "env1", "env", "scope1", "ch2", 1),
             cab("c17", "scope1", "thru1", "out1", "inL", 0),
             cab("c18", "rvb1", "outR", "out1", "inR", 5)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Tight Acid",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 520f, "res" to 0.58f, "drive" to 1.6f),
+                    "env1" to mapOf("dec" to 0.22f, "sus" to 0.14f),
+                    "dly1" to mapOf("feedback" to 0.34f, "mix" to 0.24f),
+                    "rvb1" to mapOf("size" to 0.55f, "mix" to 0.18f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Scream + Space",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 2650f, "res" to 0.86f, "drive" to 4.2f),
+                    "env1" to mapOf("dec" to 0.58f, "sus" to 0.45f),
+                    "dly1" to mapOf("feedback" to 0.72f, "mix" to 0.48f),
+                    "rvb1" to mapOf("size" to 0.88f, "mix" to 0.46f)
+                )
+            )
         )
     )
 
@@ -268,5 +292,72 @@ object FactoryPatches {
             mod("out1", ModuleType.OUT, 1, 1)
         ),
         cables = emptyList()
+    )
+
+    // 8. 8-Voice Poly Pluck & Wavetable Studio (v2.0 Showcase)
+    private fun polyPluckWavetableStudio() = RackPatch(
+        id = "factory_poly_pluck_wt",
+        name = "8-Voice Poly Pluck & Wavetable Studio",
+        description = "8-voice MIDI:POLY cables driving Physical Karplus PLUCK + Morphing WT:VCO + MATHS Slope Modulator -> ZDF VCF -> EQ:COMP sidechained to Kick + Shimmer.",
+        rowCount = 2,
+        modules = listOf(
+            mod("poly1", ModuleType.MIDI_POLY, 0, 0, mapOf("mode" to 0f, "voices" to 8f)),
+            mod("clk1", ModuleType.CLOCK, 0, 1, mapOf("bpm" to 118f, "div1" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "decay" to 0.32f, "punch" to 0.78f)),
+            mod("maths1", ModuleType.MATHS, 0, 3, mapOf("rise1" to 0.25f, "fall1" to 0.48f, "curve1" to 0.5f, "cycle1" to 1f)),
+            mod("pluck1", ModuleType.PLUCK, 0, 4, mapOf("engine" to 0f, "structure" to 0.35f, "brightness" to 0.62f, "damping" to 0.52f)),
+            mod("wt1", ModuleType.WT_VCO, 0, 5, mapOf("bank" to 2f, "pos" to 0.32f, "fold" to 0.24f, "subLvl" to 0.3f)),
+            mod("env1", ModuleType.ENV, 1, 0, mapOf("att" to 0.01f, "dec" to 0.45f, "sus" to 0.55f, "rel" to 0.75f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 1900f, "res" to 0.35f, "cvAmt" to 0.52f)),
+            mod("vca1", ModuleType.VCA, 1, 2, mapOf("lvl1" to 0.85f, "curve" to 0.65f)),
+            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.72f, "l2" to 0.75f, "l3" to 0.88f, "p1" to -0.18f, "p2" to 0.18f)),
+            mod("eq1", ModuleType.EQ_COMP, 1, 4, mapOf("lowDb" to 1.8f, "hMidDb" to 1.2f, "highDb" to 2.5f, "threshDb" to -16f, "ratio" to 4f)),
+            mod("rvb2", ModuleType.FX_RVB2, 1, 5, mapOf("decay" to 0.84f, "shimmer" to 0.36f, "mix" to 0.34f)),
+            mod("out1", ModuleType.OUT, 1, 6, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("pw1", "poly1", "polyCv", "pluck1", "pitch", 1),
+            cab("pw2", "poly1", "polyGate", "pluck1", "strum", 2),
+            cab("pw3", "poly1", "polyCv", "wt1", "pitch", 1),
+            cab("pw4", "poly1", "polyGate", "env1", "gate", 2),
+            cab("pw5", "maths1", "ch1", "wt1", "posCv", 3),
+            cab("pw6", "wt1", "out", "vcf1", "in", 0),
+            cab("pw7", "env1", "env", "vcf1", "cutCv", 3),
+            cab("pw8", "vcf1", "lp", "vca1", "in1", 0),
+            cab("pw9", "env1", "env", "vca1", "cv1", 3),
+            cab("pw10", "clk1", "clk1", "kick1", "trig", 4),
+            cab("pw11", "pluck1", "outL", "mix1", "in1", 0),
+            cab("pw12", "vca1", "out1", "mix1", "in2", 5),
+            cab("pw13", "kick1", "out", "mix1", "in3", 6),
+            cab("pw14", "kick1", "out", "eq1", "scIn", 6),
+            cab("pw15", "mix1", "outL", "eq1", "inL", 0),
+            cab("pw16", "mix1", "outR", "eq1", "inR", 5),
+            cab("pw17", "eq1", "outL", "rvb2", "inL", 0),
+            cab("pw18", "eq1", "outR", "rvb2", "inR", 5),
+            cab("pw19", "rvb2", "outL", "out1", "inL", 0),
+            cab("pw20", "rvb2", "outR", "out1", "inR", 5)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Warm Pluck",
+                moduleParams = mapOf(
+                    "pluck1" to mapOf("structure" to 0.30f, "brightness" to 0.52f, "damping" to 0.45f),
+                    "wt1" to mapOf("pos" to 0.22f, "fold" to 0.15f),
+                    "vcf1" to mapOf("cutoff" to 1450f, "res" to 0.32f),
+                    "rvb2" to mapOf("decay" to 0.78f, "shimmer" to 0.20f, "mix" to 0.25f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Crystal Shimmer",
+                moduleParams = mapOf(
+                    "pluck1" to mapOf("structure" to 0.74f, "brightness" to 0.90f, "damping" to 0.72f),
+                    "wt1" to mapOf("pos" to 0.84f, "fold" to 0.65f),
+                    "vcf1" to mapOf("cutoff" to 6200f, "res" to 0.56f),
+                    "rvb2" to mapOf("decay" to 0.93f, "shimmer" to 0.62f, "mix" to 0.54f)
+                )
+            )
+        )
     )
 }

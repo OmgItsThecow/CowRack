@@ -47,6 +47,32 @@ data class MidiCcBinding(
 )
 
 @Serializable
+data class RackSnapshot(
+    val slotIndex: Int,
+    val name: String,
+    val moduleParams: Map<String, Map<String, Float>>
+)
+
+@Serializable
+data class MacroKnobDef(
+    val id: String,
+    val label: String,
+    val targetModuleId: String,
+    val targetParamId: String
+)
+
+@Serializable
+data class SubRackTemplate(
+    val id: String,
+    val name: String,
+    val description: String,
+    val modules: List<ModuleInstance>,
+    val cables: List<PatchCable>,
+    val macros: List<MacroKnobDef> = emptyList(),
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class RackPatch(
     val id: String,
     val name: String,
@@ -56,6 +82,7 @@ data class RackPatch(
     val modules: List<ModuleInstance>,
     val cables: List<PatchCable>,
     val ccBindings: List<MidiCcBinding> = emptyList(),
+    val snapshots: List<RackSnapshot> = emptyList(),
     val updatedAtMs: Long = System.currentTimeMillis()
 )
 

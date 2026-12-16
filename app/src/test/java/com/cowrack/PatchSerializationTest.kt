@@ -13,8 +13,8 @@ import org.junit.Test
 class PatchSerializationTest {
 
     @Test
-    fun all7FactoryPatchesHaveValidCablesAndRoundTripJson() {
-        assertEquals(7, FactoryPatches.ALL.size)
+    fun all8FactoryPatchesHaveValidCablesAndRoundTripJson() {
+        assertEquals(8, FactoryPatches.ALL.size)
 
         for (patch in FactoryPatches.ALL) {
             val moduleMap = patch.modules.associateBy { it.id }
@@ -39,6 +39,7 @@ class PatchSerializationTest {
             assertEquals(patch.id, decoded.id)
             assertEquals(patch.modules.size, decoded.modules.size)
             assertEquals(patch.cables.size, decoded.cables.size)
+            assertEquals(patch.snapshots.size, decoded.snapshots.size)
         }
     }
 }
