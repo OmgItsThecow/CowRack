@@ -59,46 +59,52 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private fun safeRound(v: Float, fallback: Int = 0): Int =
+    if (v.isFinite()) v.roundToInt() else fallback
+
 fun formatParamValue(spec: ParamSpec, value: Float): String {
+    val safeVal = if (value.isFinite()) value else spec.defaultValue
     if (spec.steppedLabels.isNotEmpty()) {
-        val idx = (value - spec.min).roundToInt().coerceIn(0, spec.steppedLabels.lastIndex)
+        val idx = safeRound(safeVal - spec.min).coerceIn(0, spec.steppedLabels.lastIndex)
         return spec.steppedLabels[idx]
     }
     return when {
-        spec.unit == "Hz" && value >= 1000f -> "${String.format("%.1f", value / 1000f)}k"
-        spec.unit == "Hz" -> "${value.roundToInt()}Hz"
-        spec.unit == "ms" -> "${value.roundToInt()}ms"
-        spec.unit == "bpm" -> "${value.roundToInt()}"
+        spec.unit == "Hz" && safeVal >= 1000f -> "${String.format("%.1f", safeVal / 1000f)}k"
+        spec.unit == "Hz" -> "${safeRound(safeVal)}Hz"
+        spec.unit == "ms" -> "${safeRound(safeVal)}ms"
+        spec.unit == "bpm" -> "${safeRound(safeVal)}"
         spec.unit == "midi" -> {
             val names = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-            val m = value.roundToInt().coerceIn(0, 127)
+            val m = safeRound(safeVal, 60).coerceIn(0, 127)
             "${names[m % 12]}${m / 12 - 1}"
         }
-        spec.unit == "st" || spec.unit == "oct" || spec.unit == "bit" -> "${value.roundToInt()}${spec.unit}"
-        spec.max - spec.min >= 10f -> "${value.roundToInt()}${spec.unit}"
-        else -> "${String.format("%.2f", value)}${spec.unit}"
+        spec.unit == "st" || spec.unit == "oct" || spec.unit == "bit" -> "${safeRound(safeVal)}${spec.unit}"
+        spec.max - spec.min >= 10f -> "${safeRound(safeVal)}${spec.unit}"
+        else -> "${String.format("%.2f", safeVal)}${spec.unit}"
     }
 }
 
 private fun valueToNorm(spec: ParamSpec, value: Float): Float {
-    val v = value.coerceIn(spec.min, spec.max)
+    val safeVal = if (value.isFinite()) value else spec.defaultValue
+    val v = safeVal.coerceIn(spec.min, spec.max)
     return if (spec.logarithmic && spec.min > 0f && spec.max > spec.min) {
-        (ln(v / spec.min) / ln(spec.max / spec.min)).coerceIn(0f, 1f)
+        (ln(v / spec.min) / ln(spec.max / spec.min)).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
     } else {
-        ((v - spec.min) / (spec.max - spec.min).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
+        ((v - spec.min) / (spec.max - spec.min).coerceAtLeast(1e-6f)).let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
     }
 }
 
 private fun normToValue(spec: ParamSpec, norm: Float): Float {
-    val t = norm.coerceIn(0f, 1f)
+    val t = if (norm.isFinite()) norm.coerceIn(0f, 1f) else 0f
     val raw = if (spec.logarithmic && spec.min > 0f && spec.max > spec.min) {
         spec.min * (spec.max / spec.min).pow(t)
     } else {
         spec.min + (spec.max - spec.min) * t
     }
+    val finiteRaw = if (raw.isFinite()) raw else spec.defaultValue
     return if (spec.steppedLabels.isNotEmpty()) {
-        raw.roundToInt().toFloat().coerceIn(spec.min, spec.max)
-    } else raw
+        safeRound(finiteRaw).toFloat().coerceIn(spec.min, spec.max)
+    } else finiteRaw
 }
 
 @Composable
@@ -248,7 +254,7 @@ fun EuroSegmentSwitch(
     onValueChange: (Float) -> Unit
 ) {
     val labels = spec.steppedLabels.ifEmpty { listOf("OFF", "ON") }
-    val curIdx = (value - spec.min).roundToInt().coerceIn(0, labels.lastIndex)
+    val curIdx = safeRound(value - spec.min).coerceIn(0, labels.lastIndex)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = spec.label,
@@ -462,7 +468,8 @@ fun VuMeterBar(level: Float, modifier: Modifier = Modifier) {
         val segs = 12
         val gap = 1.5.dp.toPx()
         val segH = (size.height - gap * (segs - 1)) / segs
-        val lit = (level.coerceIn(0f, 1f) * segs).roundToInt()
+        val safeLvl = if (level.isFinite()) level.coerceIn(0f, 1f) else 0f
+        val lit = safeRound(safeLvl * segs)
         for (s in 0 until segs) {
             val idxFromBottom = segs - 1 - s
             val active = idxFromBottom < lit

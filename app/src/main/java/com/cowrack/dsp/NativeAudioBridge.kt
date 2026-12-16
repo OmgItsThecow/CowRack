@@ -13,32 +13,93 @@ object NativeAudioBridge {
     }
 
     fun startOboe(sampleRate: Int = 48_000): Boolean =
-        if (isNativeAvailable) nativeStartOboe(sampleRate) else false
+        if (isNativeAvailable) {
+            try {
+                nativeStartOboe(sampleRate)
+            } catch (_: Throwable) {
+                false
+            }
+        } else false
 
     fun stopOboe() {
-        if (isNativeAvailable) nativeStopOboe()
+        if (isNativeAvailable) {
+            try {
+                nativeStopOboe()
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     fun writeStereoBlock(left: FloatArray, right: FloatArray, frames: Int): Int =
-        if (isNativeAvailable) nativeWriteStereoBlock(left, right, frames) else 0
+        if (isNativeAvailable) {
+            try {
+                nativeWriteStereoBlock(left, right, frames)
+            } catch (_: Throwable) {
+                0
+            }
+        } else 0
 
     fun availableWriteFrames(): Int =
-        if (isNativeAvailable) nativeAvailableWriteFrames() else 0
+        if (isNativeAvailable) {
+            try {
+                nativeAvailableWriteFrames()
+            } catch (_: Throwable) {
+                0
+            }
+        } else 0
+
+    fun callbackCount(): Long =
+        if (isNativeAvailable) {
+            try {
+                nativeGetCallbackCount()
+            } catch (_: Throwable) {
+                0L
+            }
+        } else 0L
 
     fun backendInfo(): String =
-        if (isNativeAvailable) nativeGetBackendInfo() else "AudioTrack 48kHz"
+        if (isNativeAvailable) {
+            try {
+                nativeGetBackendInfo()
+            } catch (_: Throwable) {
+                "AudioTrack 48kHz"
+            }
+        } else "AudioTrack 48kHz"
 
     fun latencyMs(): Float =
-        if (isNativeAvailable) nativeGetLatencyMs() else 10.7f
+        if (isNativeAvailable) {
+            try {
+                nativeGetLatencyMs().let { if (it.isFinite()) it else 10.7f }
+            } catch (_: Throwable) {
+                10.7f
+            }
+        } else 10.7f
 
     fun xRunCount(): Int =
-        if (isNativeAvailable) nativeGetXRunCount() else 0
+        if (isNativeAvailable) {
+            try {
+                nativeGetXRunCount()
+            } catch (_: Throwable) {
+                0
+            }
+        } else 0
 
     fun mixAddBlock(dst: FloatArray, src: FloatArray, gain: Float, count: Int) {
-        if (isNativeAvailable) {
-            nativeMixAddBlock(dst, src, gain, count)
+        val safeCount = minOf(count, dst.size, src.size)
+        if (safeCount <= 0) return
+        if (safeCount > 256 && isNativeAvailable) {
+            val ok = try {
+                nativeMixAddBlock(dst, src, gain, safeCount)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            if (ok) return
+        }
+        if (gain == 1f) {
+            for (i in 0 until safeCount) dst[i] += src[i]
         } else {
-            for (i in 0 until count) dst[i] += src[i] * gain
+            for (i in 0 until safeCount) dst[i] += src[i] * gain
         }
     }
 
@@ -60,13 +121,17 @@ object NativeAudioBridge {
         sampleRate: Float,
         count: Int
     ): Boolean {
-        if (!isNativeAvailable) return false
-        nativeZdfSvfBlock(
-            inBuf, cutBuf, hasCut, resBuf, hasRes,
-            lpOut, bpOut, hpOut, notchOut, state2,
-            cutoff, res, cvAmt, drive, sampleRate, count
-        )
-        return true
+        if (!isNativeAvailable || state2.size < 2 || count <= 0) return false
+        return try {
+            nativeZdfSvfBlock(
+                inBuf, cutBuf, hasCut, resBuf, hasRes,
+                lpOut, bpOut, hpOut, notchOut, state2,
+                cutoff, res, cvAmt, drive, sampleRate, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun supersawBlock(
@@ -83,18 +148,23 @@ object NativeAudioBridge {
         sampleRate: Float,
         count: Int
     ): Boolean {
-        if (!isNativeAvailable) return false
-        nativeSupersawBlock(
-            outL, outR, pitchBuf, hasPitch, envBuf,
-            phases, detuneTable, waves, detune, gain, sampleRate, count
-        )
-        return true
+        if (!isNativeAvailable || count <= 0) return false
+        return try {
+            nativeSupersawBlock(
+                outL, outR, pitchBuf, hasPitch, envBuf,
+                phases, detuneTable, waves, detune, gain, sampleRate, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private external fun nativeStartOboe(sampleRate: Int): Boolean
     private external fun nativeStopOboe()
     private external fun nativeWriteStereoBlock(left: FloatArray, right: FloatArray, frames: Int): Int
     private external fun nativeAvailableWriteFrames(): Int
+    private external fun nativeGetCallbackCount(): Long
     private external fun nativeGetBackendInfo(): String
     private external fun nativeGetLatencyMs(): Float
     private external fun nativeGetXRunCount(): Int

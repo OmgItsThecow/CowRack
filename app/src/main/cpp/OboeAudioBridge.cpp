@@ -1,7 +1,12 @@
 #include <jni.h>
 #include <oboe/Oboe.h>
 #include <android/log.h>
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -14,22 +19,35 @@
 
 namespace {
 
+inline float clampSample(float v) {
+    if (!std::isfinite(v)) return 0.0f;
+    return std::clamp(v, -1.0f, 1.0f);
+}
+
 class CowRackOboeEngine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
     bool start(int32_t sampleRate) {
         std::lock_guard<std::mutex> lock(mutex_);
+        active_.store(false, std::memory_order_release);
         stopLocked();
-        sampleRate_ = sampleRate;
+        sampleRate_ = std::clamp(sampleRate, 8000, 192000);
         ring_.reset();
-        return openAndStartStreamLocked();
+        callbackCount_.store(0, std::memory_order_relaxed);
+        const bool started = openAndStartStreamLocked();
+        if (started) {
+            active_.store(true, std::memory_order_release);
+        }
+        return started;
     }
 
     void stop() {
+        active_.store(false, std::memory_order_release);
         std::lock_guard<std::mutex> lock(mutex_);
         stopLocked();
     }
 
     int32_t writeStereoBlock(const float* left, const float* right, int32_t frames) {
+        if (!left || !right || frames <= 0) return 0;
         return static_cast<int32_t>(ring_.pushStereo(left, right, static_cast<size_t>(frames)));
     }
 
@@ -37,14 +55,13 @@ public:
         return static_cast<int32_t>(ring_.availableWrite());
     }
 
+    uint64_t callbackCount() const {
+        return callbackCount_.load(std::memory_order_relaxed);
+    }
+
     std::string backendInfo() const {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!stream_) return "AudioTrack 48kHz";
-        const char* api = (stream_->getAudioApi() == oboe::AudioApi::AAudio) ? "AAudio" : "OpenSL";
-        const char* excl = (stream_->getSharingMode() == oboe::SharingMode::Exclusive) ? " Excl" : "";
-        char buf[64];
-        snprintf(buf, sizeof(buf), "%s%s · %.1fms", api, excl, latencyMs_.load(std::memory_order_relaxed));
-        return std::string(buf);
+        return cachedBackendInfo_;
     }
 
     float latencyMs() const {
@@ -52,38 +69,133 @@ public:
     }
 
     int32_t xRunCount() const {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (!stream_) return 0;
         auto res = stream_->getXRunCount();
         return res ? res.value() : 0;
     }
 
     oboe::DataCallbackResult onAudioReady(
-        oboe::AudioStream* /*audioStream*/,
+        oboe::AudioStream* audioStream,
         void* audioData,
         int32_t numFrames
     ) override {
-        auto* out = static_cast<float*>(audioData);
-        ring_.popInterleaved(out, static_cast<size_t>(numFrames));
-        return oboe::DataCallbackResult::Continue;
+        if (!audioStream || !audioData || numFrames <= 0) {
+            return oboe::DataCallbackResult::Continue;
+        }
+        callbackCount_.fetch_add(1, std::memory_order_relaxed);
+
+        const auto fmt = audioStream->getFormat();
+        const int32_t ch = audioStream->getChannelCount();
+        constexpr int32_t kChunk = 256;
+
+        if (fmt == oboe::AudioFormat::Float && ch == 2) {
+            auto* out = static_cast<float*>(audioData);
+            ring_.popInterleaved(out, static_cast<size_t>(numFrames));
+            const int32_t total = numFrames * 2;
+            for (int32_t i = 0; i < total; ++i) {
+                out[i] = clampSample(out[i]);
+            }
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        if (fmt == oboe::AudioFormat::I16 && ch == 2) {
+            auto* out = static_cast<int16_t*>(audioData);
+            float tmp[kChunk * 2];
+            int32_t offset = 0;
+            while (offset < numFrames) {
+                const int32_t n = std::min(kChunk, numFrames - offset);
+                ring_.popInterleaved(tmp, static_cast<size_t>(n));
+                int16_t* dst = out + offset * 2;
+                const int32_t samples = n * 2;
+                for (int32_t i = 0; i < samples; ++i) {
+                    dst[i] = static_cast<int16_t>(std::lrintf(clampSample(tmp[i]) * 32767.0f));
+                }
+                offset += n;
+            }
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        if (fmt == oboe::AudioFormat::Float && ch >= 1) {
+            auto* out = static_cast<float*>(audioData);
+            float tmp[kChunk * 2];
+            int32_t offset = 0;
+            while (offset < numFrames) {
+                const int32_t n = std::min(kChunk, numFrames - offset);
+                ring_.popInterleaved(tmp, static_cast<size_t>(n));
+                for (int32_t f = 0; f < n; ++f) {
+                    const float l = clampSample(tmp[f * 2]);
+                    const float r = clampSample(tmp[f * 2 + 1]);
+                    float* dst = out + (offset + f) * ch;
+                    if (ch == 1) {
+                        dst[0] = 0.5f * (l + r);
+                    } else {
+                        dst[0] = l;
+                        dst[1] = r;
+                        for (int32_t c = 2; c < ch; ++c) dst[c] = 0.0f;
+                    }
+                }
+                offset += n;
+            }
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        if (fmt == oboe::AudioFormat::I16 && ch >= 1) {
+            auto* out = static_cast<int16_t*>(audioData);
+            float tmp[kChunk * 2];
+            int32_t offset = 0;
+            while (offset < numFrames) {
+                const int32_t n = std::min(kChunk, numFrames - offset);
+                ring_.popInterleaved(tmp, static_cast<size_t>(n));
+                for (int32_t f = 0; f < n; ++f) {
+                    const float l = clampSample(tmp[f * 2]);
+                    const float r = clampSample(tmp[f * 2 + 1]);
+                    int16_t* dst = out + (offset + f) * ch;
+                    if (ch == 1) {
+                        dst[0] = static_cast<int16_t>(std::lrintf(0.5f * (l + r) * 32767.0f));
+                    } else {
+                        dst[0] = static_cast<int16_t>(std::lrintf(l * 32767.0f));
+                        dst[1] = static_cast<int16_t>(std::lrintf(r * 32767.0f));
+                        for (int32_t c = 2; c < ch; ++c) dst[c] = 0;
+                    }
+                }
+                offset += n;
+            }
+            return oboe::DataCallbackResult::Continue;
+        }
+
+        const int32_t safeCh = std::max(ch, 1);
+        const int32_t bps = std::max(audioStream->getBytesPerSample(), 2);
+        std::memset(audioData, 0, static_cast<size_t>(numFrames) * static_cast<size_t>(safeCh) * static_cast<size_t>(bps));
+        return oboe::DataCallbackResult::Stop;
     }
 
     void onErrorAfterClose(oboe::AudioStream* /*audioStream*/, oboe::Result error) override {
-        LOGE("Oboe stream error %s, attempting restart...", oboe::convertToText(error));
-        if (error == oboe::Result::ErrorDisconnected) {
+        LOGE("Oboe stream error %s", oboe::convertToText(error));
+        if (error == oboe::Result::ErrorDisconnected && active_.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> lock(mutex_);
-            openAndStartStreamLocked();
+            if (!active_.load(std::memory_order_acquire)) {
+                return;
+            }
+            stream_.reset();
+            if (!openAndStartStreamLocked()) {
+                active_.store(false, std::memory_order_release);
+            }
         }
     }
 
 private:
-    bool openAndStartStreamLocked() {
+    bool tryOpenAndStartTier(oboe::PerformanceMode perf, oboe::SharingMode sharing) {
         oboe::AudioStreamBuilder builder;
         builder.setDirection(oboe::Direction::Output)
-            ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-            ->setSharingMode(oboe::SharingMode::Exclusive)
+            ->setPerformanceMode(perf)
+            ->setSharingMode(sharing)
             ->setFormat(oboe::AudioFormat::Float)
+            ->setFormatConversionAllowed(true)
             ->setChannelCount(oboe::ChannelCount::Stereo)
+            ->setChannelConversionAllowed(true)
             ->setSampleRate(sampleRate_)
+            ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
             ->setUsage(oboe::Usage::Media)
             ->setContentType(oboe::ContentType::Music)
             ->setDataCallback(this)
@@ -91,24 +203,30 @@ private:
 
         oboe::Result result = builder.openStream(stream_);
         if (result != oboe::Result::OK || !stream_) {
-            LOGE("Failed to open Oboe stream: %s", oboe::convertToText(result));
+            LOGE("Failed to open Oboe stream (perf=%d sharing=%d): %s",
+                 static_cast<int>(perf), static_cast<int>(sharing), oboe::convertToText(result));
+            stream_.reset();
+            return false;
+        }
+
+        const auto fmt = stream_->getFormat();
+        const int32_t ch = stream_->getChannelCount();
+        if ((fmt != oboe::AudioFormat::Float && fmt != oboe::AudioFormat::I16) || ch <= 0) {
+            LOGE("Unsupported Oboe stream config: fmt=%d ch=%d", static_cast<int>(fmt), ch);
+            stream_->close();
             stream_.reset();
             return false;
         }
 
         const int32_t burst = stream_->getFramesPerBurst();
         if (burst > 0) {
-            stream_->setBufferSizeInFrames(burst * 2);
+            int32_t targetBuf = burst * 2;
+            const int32_t cap = stream_->getBufferCapacityInFrames();
+            if (cap > 0) {
+                targetBuf = std::min(targetBuf, cap);
+            }
+            stream_->setBufferSizeInFrames(targetBuf);
         }
-
-        double latMs = 0.0;
-        auto latRes = stream_->calculateLatencyMillis();
-        if (latRes) {
-            latMs = latRes.value();
-        } else if (burst > 0 && sampleRate_ > 0) {
-            latMs = (static_cast<double>(burst * 2) * 1000.0) / sampleRate_;
-        }
-        latencyMs_.store(static_cast<float>(latMs), std::memory_order_relaxed);
 
         result = stream_->requestStart();
         if (result != oboe::Result::OK) {
@@ -118,12 +236,46 @@ private:
             return false;
         }
 
-        LOGI("Started Oboe stream: api=%d sharing=%d burst=%d latency=%.2fms",
+        double latMs = 0.0;
+        auto latRes = stream_->calculateLatencyMillis();
+        if (latRes) {
+            latMs = latRes.value();
+        } else if (burst > 0 && sampleRate_ > 0) {
+            latMs = (static_cast<double>(burst * 2) * 1000.0) / sampleRate_;
+        } else {
+            latMs = 8.0;
+        }
+        const float safeLat = std::isfinite(latMs) ? std::clamp(static_cast<float>(latMs), 1.0f, 200.0f) : 8.0f;
+        latencyMs_.store(safeLat, std::memory_order_relaxed);
+
+        const char* api = (stream_->getAudioApi() == oboe::AudioApi::AAudio) ? "AAudio" : "OpenSL";
+        const char* excl = (stream_->getSharingMode() == oboe::SharingMode::Exclusive) ? " Excl" : "";
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%s%s %.1fms", api, excl, safeLat);
+        cachedBackendInfo_ = std::string(buf);
+
+        LOGI("Started Oboe stream: api=%d sharing=%d fmt=%d ch=%d burst=%d latency=%.2fms",
              static_cast<int>(stream_->getAudioApi()),
              static_cast<int>(stream_->getSharingMode()),
+             static_cast<int>(fmt),
+             ch,
              burst,
-             latMs);
+             safeLat);
         return true;
+    }
+
+    bool openAndStartStreamLocked() {
+        if (tryOpenAndStartTier(oboe::PerformanceMode::LowLatency, oboe::SharingMode::Exclusive)) {
+            return true;
+        }
+        if (tryOpenAndStartTier(oboe::PerformanceMode::LowLatency, oboe::SharingMode::Shared)) {
+            return true;
+        }
+        if (tryOpenAndStartTier(oboe::PerformanceMode::None, oboe::SharingMode::Shared)) {
+            return true;
+        }
+        cachedBackendInfo_ = "AudioTrack 48kHz";
+        return false;
     }
 
     void stopLocked() {
@@ -132,13 +284,17 @@ private:
             stream_->close();
             stream_.reset();
         }
+        cachedBackendInfo_ = "AudioTrack 48kHz";
     }
 
     mutable std::mutex mutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
     cowrack::SpscStereoRingBuffer<16384> ring_;
     int32_t sampleRate_ = 48000;
+    std::atomic<bool> active_{false};
+    std::atomic<uint64_t> callbackCount_{0};
     std::atomic<float> latencyMs_{8.0f};
+    std::string cachedBackendInfo_{"AudioTrack 48kHz"};
 };
 
 CowRackOboeEngine gEngine;
@@ -161,12 +317,20 @@ JNIEXPORT jint JNICALL
 Java_com_cowrack_dsp_NativeAudioBridge_nativeWriteStereoBlock(
     JNIEnv* env, jobject /*thiz*/, jfloatArray leftArr, jfloatArray rightArr, jint frames
 ) {
-    if (frames <= 0) return 0;
+    if (!env || !leftArr || !rightArr || frames <= 0) return 0;
+    const jsize lenL = env->GetArrayLength(leftArr);
+    const jsize lenR = env->GetArrayLength(rightArr);
+    const jint safeFrames = std::min<jint>(frames, std::min(lenL, lenR));
+    if (safeFrames <= 0) return 0;
+
     jfloat* left = env->GetFloatArrayElements(leftArr, nullptr);
     jfloat* right = env->GetFloatArrayElements(rightArr, nullptr);
-    int32_t written = gEngine.writeStereoBlock(left, right, frames);
-    env->ReleaseFloatArrayElements(leftArr, left, JNI_ABORT);
-    env->ReleaseFloatArrayElements(rightArr, right, JNI_ABORT);
+    int32_t written = 0;
+    if (left && right) {
+        written = gEngine.writeStereoBlock(left, right, safeFrames);
+    }
+    if (left) env->ReleaseFloatArrayElements(leftArr, left, JNI_ABORT);
+    if (right) env->ReleaseFloatArrayElements(rightArr, right, JNI_ABORT);
     return written;
 }
 
@@ -175,8 +339,14 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeAvailableWriteFrames(JNIEnv* /*env*
     return gEngine.availableWriteFrames();
 }
 
+JNIEXPORT jlong JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeGetCallbackCount(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jlong>(gEngine.callbackCount());
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_cowrack_dsp_NativeAudioBridge_nativeGetBackendInfo(JNIEnv* env, jobject /*thiz*/) {
+    if (!env) return nullptr;
     std::string info = gEngine.backendInfo();
     return env->NewStringUTF(info.c_str());
 }

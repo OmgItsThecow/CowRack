@@ -260,9 +260,10 @@ fun TopStudioBar(
                     fontSize = 7.5.sp,
                     fontFamily = FontFamily.Monospace
                 )
+                val cpuPct = if (dspCpuLoad.isFinite()) (dspCpuLoad * 100f).roundToInt().coerceIn(0, 999) else 0
                 Text(
-                    text = "DSP ${(dspCpuLoad * 100f).roundToInt()}%",
-                    color = if (dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
+                    text = "DSP ${cpuPct}%",
+                    color = if (dspCpuLoad.isFinite() && dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
                     fontSize = 8.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -324,6 +325,7 @@ private fun IconSquareButton(
 
 @Composable
 private fun MiniLevelStrip(level: Float) {
+    val safeLvl = if (level.isFinite()) level.coerceIn(0f, 1f) else 0f
     Box(
         modifier = Modifier
             .width(18.dp)
@@ -333,9 +335,9 @@ private fun MiniLevelStrip(level: Float) {
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(level.coerceIn(0f, 1f))
+                .fillMaxWidth(safeLvl)
                 .height(4.dp)
-                .background(if (level > 0.85f) CowRackColors.Rose else CowRackColors.Turquoise)
+                .background(if (safeLvl > 0.85f) CowRackColors.Rose else CowRackColors.Turquoise)
         )
     }
 }

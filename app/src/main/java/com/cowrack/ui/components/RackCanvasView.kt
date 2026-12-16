@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,7 +53,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -128,6 +129,19 @@ fun RackCanvasView(
     var dragCurrentPos by remember { mutableStateOf<Offset?>(null) }
     var dragHoveredTarget by remember { mutableStateOf<PortRef?>(null) }
     val textMeasurer = rememberTextMeasurer()
+    val voiceBadgeLayouts: Map<Int, TextLayoutResult> = remember(textMeasurer) {
+        (2..8).associateWith { ch ->
+            textMeasurer.measure(
+                text = "${ch}v",
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+            )
+        }
+    }
 
     // Trace active upstream & downstream signal path around selected module
     val (tracedModules, tracedCables) = remember(highlightSignalPath, selectedModuleId, patch.cables) {
@@ -183,6 +197,7 @@ fun RackCanvasView(
         // Transformed Rack Case Surface (Modules + Overlaid Patch Cables in exact same coordinate space!)
         Box(
             modifier = Modifier
+                .wrapContentSize(unbounded = true, align = Alignment.TopStart)
                 .graphicsLayer(
                     translationX = panOffset.x,
                     translationY = panOffset.y,
@@ -200,13 +215,16 @@ fun RackCanvasView(
                     val rowModules = remember(patch.modules, rowIdx) {
                         patch.modules.filter { it.row == rowIdx }.sortedBy { it.slotIndex }
                     }
+                    val rowWidthDp = remember(rowModules) {
+                        (rowModules.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 } + 76.0 + 16.0).dp
+                    }
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF0A0C10))
                             .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
                     ) {
-                        EuroRail()
+                        EuroRail(modifier = Modifier.width(rowWidthDp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Top,
@@ -252,10 +270,16 @@ fun RackCanvasView(
                                         val root = rackRootCoords
                                         if (root != null && root.isAttached && coords.isAttached) {
                                             val center = Offset(coords.size.width / 2f, coords.size.height / 2f)
-                                            val rel = root.localPositionOf(coords, center)
-                                            val key = ref.moduleId to ref.portId
-                                            jackPositions[key] = rel
-                                            jackRefs[key] = ref
+                                            val rel = runCatching { root.localPositionOf(coords, center) }.getOrNull()
+                                            if (rel != null && rel.x.isFinite() && rel.y.isFinite()) {
+                                                val key = ref.moduleId to ref.portId
+                                                if (jackPositions[key] != rel) {
+                                                    jackPositions[key] = rel
+                                                }
+                                                if (jackRefs[key] != ref) {
+                                                    jackRefs[key] = ref
+                                                }
+                                            }
                                         }
                                     },
                                     onTapJack = { ref -> onDisconnectPort(ref) },
@@ -319,7 +343,7 @@ fun RackCanvasView(
                                 }
                             }
                         }
-                        EuroRail()
+                        EuroRail(modifier = Modifier.width(rowWidthDp))
                     }
                 }
             }
@@ -332,11 +356,12 @@ fun RackCanvasView(
                         val p1 = jackPositions[cable.fromModuleId to cable.fromPortId] ?: continue
                         val p2 = jackPositions[cable.toModuleId to cable.toPortId] ?: continue
                         val baseColor = CablePalette.colorAt(cable.colorIndex)
-                        val rms = (telemetry.cableRms[cable.id] ?: 0f).coerceIn(0f, 1f)
+                        val rawRms = telemetry.cableRms[cable.id] ?: 0f
+                        val rms = if (rawRms.isFinite()) rawRms.coerceIn(0f, 1f) else 0f
                         val dimmed = highlightSignalPath && selectedModuleId != null && cable.id !in tracedCables
                         val cableAlpha = if (dimmed) effOpacity * 0.15f else effOpacity
                         val channels = telemetry.cableChannels[cable.id] ?: 1
-                        drawCatenaryCable(p1, p2, baseColor, cableAlpha, rms, channels, textMeasurer)
+                        drawCatenaryCable(p1, p2, baseColor, cableAlpha, rms, channels, voiceBadgeLayouts)
                     }
                 }
 
@@ -347,7 +372,7 @@ fun RackCanvasView(
                     val pStart = jackPositions[src.moduleId to src.portId] ?: cur
                     val pEnd = dragHoveredTarget?.let { jackPositions[it.moduleId to it.portId] } ?: cur
                     val snapColor = if (dragHoveredTarget != null) CowRackColors.Turquoise else CowRackColors.Amber
-                    drawCatenaryCable(pStart, pEnd, snapColor, 0.96f, 0.8f, 1, textMeasurer)
+                    drawCatenaryCable(pStart, pEnd, snapColor, 0.96f, 0.8f, 1, voiceBadgeLayouts)
                     drawCircle(snapColor, 9f, pEnd)
                 }
             }
@@ -466,8 +491,9 @@ fun RackCanvasView(
                     tint = CowRackColors.TextSecondary,
                     modifier = Modifier.size(17.dp).clickable { zoom = (zoom - 0.15f).coerceIn(0.45f, 1.55f) }
                 )
+                val zoomPct = if (zoom.isFinite()) (zoom * 100f).roundToInt() else 92
                 Text(
-                    text = "${(zoom * 100f).roundToInt()}%",
+                    text = "${zoomPct}%",
                     color = CowRackColors.TextPrimary,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
@@ -517,7 +543,8 @@ fun RackCanvasView(
                 ) {
                     Icon(Icons.Default.Cable, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("${(cableOpacity * 100).roundToInt()}%", color = CowRackColors.Turquoise, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
+                    val opPct = if (cableOpacity.isFinite()) (cableOpacity * 100).roundToInt() else 86
+                    Text("${opPct}%", color = CowRackColors.Turquoise, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
                 }
                 if (patch.rowCount < 4) {
                     Box(
@@ -562,7 +589,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
     alpha: Float,
     signalGlow: Float,
     channels: Int,
-    textMeasurer: TextMeasurer
+    voiceLayouts: Map<Int, TextLayoutResult>
 ) {
     val dist = hypot(p2.x - p1.x, p2.y - p1.y)
     val sag = (38f + dist * 0.22f).coerceAtMost(185f)
@@ -605,13 +632,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
 
     // Voice count pill on polyphonic cables when visible
     if (channels > 1 && alpha > 0.22f && dist > 60f) {
+        val measured = voiceLayouts[channels.coerceIn(2, 8)] ?: return
         val midX = 0.125f * p1.x + 0.375f * ctrl1.x + 0.375f * ctrl2.x + 0.125f * p2.x
         val midY = 0.125f * p1.y + 0.375f * ctrl1.y + 0.375f * ctrl2.y + 0.125f * p2.y
-        val label = "${channels}v"
-        val measured = textMeasurer.measure(
-            text = label,
-            style = TextStyle(color = color, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
-        )
         val pw = measured.size.width + 10f
         val ph = measured.size.height + 4f
         drawRoundRect(
@@ -629,6 +652,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
         )
         drawText(
             textLayoutResult = measured,
+            color = color,
             topLeft = Offset(midX - measured.size.width / 2f, midY - measured.size.height / 2f),
             alpha = alpha
         )

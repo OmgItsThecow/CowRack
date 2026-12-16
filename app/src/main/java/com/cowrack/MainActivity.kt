@@ -23,12 +23,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,7 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,11 +77,24 @@ import com.cowrack.ui.theme.CowRackColors
 import com.cowrack.ui.theme.CowRackTheme
 import com.cowrack.update.AndroidAppUpdater
 import com.cowrack.viewmodel.RackViewModel
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        private val crashHandlerInstalled = AtomicBoolean(false)
+        const val LAST_CRASH_FILE = "last_crash.txt"
+    }
+
     private var rackVm: RackViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installCrashReporter()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -89,6 +108,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun installCrashReporter() {
+        if (crashHandlerInstalled.getAndSet(true)) return
+        val crashDir = applicationContext.filesDir
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+                val report = buildString {
+                    appendLine("CowRack Modular Synth v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    appendLine("Time: $stamp")
+                    appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE} / SDK ${Build.VERSION.SDK_INT})")
+                    appendLine("Thread: ${thread.name}")
+                    appendLine()
+                    append(sw.toString().take(8000))
+                }
+                File(crashDir, LAST_CRASH_FILE).writeText(report, Charsets.UTF_8)
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (rackVm?.handleKeyEvent(event) == true) return true
         return super.dispatchKeyEvent(event)
@@ -98,10 +140,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CowRackApp(vm: RackViewModel = viewModel()) {
     val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
     val state by vm.uiState.collectAsState()
     val telemetry by vm.telemetry.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var lastCrashReport by remember {
+        mutableStateOf(
+            runCatching {
+                val f = File(context.filesDir, MainActivity.LAST_CRASH_FILE)
+                if (f.exists()) f.readText(Charsets.UTF_8).takeIf { it.isNotBlank() } else null
+            }.getOrNull()
+        )
+    }
     var showModuleBrowser by remember { mutableStateOf(false) }
     var targetAddRow by remember { mutableIntStateOf(-1) }
     var showPatches by remember { mutableStateOf(false) }
@@ -477,6 +529,59 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
 
     if (showHelp) {
         ManualHelpDialog(onDismiss = { showHelp = false })
+    }
+
+    lastCrashReport?.let { crashText ->
+        AlertDialog(
+            onDismissRequest = {
+                runCatching { File(context.filesDir, MainActivity.LAST_CRASH_FILE).delete() }
+                lastCrashReport = null
+            },
+            containerColor = CowRackColors.BgPanel,
+            title = {
+                Text(
+                    "Previous Crash Log Captured",
+                    color = CowRackColors.Rose,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "CowRack Modular Synth recovered from an unexpected exit. Copy or inspect this trace:",
+                        color = CowRackColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = crashText,
+                        color = CowRackColors.TextPrimary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .background(CowRackColors.BgOled, RoundedCornerShape(6.dp))
+                            .padding(8.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    @Suppress("DEPRECATION")
+                    clipboard.setText(AnnotatedString(crashText))
+                    runCatching { File(context.filesDir, MainActivity.LAST_CRASH_FILE).delete() }
+                    lastCrashReport = null
+                }) { Text("Copy Log", color = CowRackColors.Amber) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    runCatching { File(context.filesDir, MainActivity.LAST_CRASH_FILE).delete() }
+                    lastCrashReport = null
+                }) { Text("Dismiss", color = CowRackColors.TextSecondary) }
+            }
+        )
     }
 
     state.updateAvailable?.let { info ->

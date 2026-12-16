@@ -31,19 +31,27 @@ object DspMath {
         return v.coerceIn(-12f, 12f)
     }
 
+    inline fun safeRoundToInt(v: Float, fallback: Int = 0): Int =
+        if (v.isFinite()) v.roundToInt() else fallback
+
+    inline fun safeClamp(v: Float, minV: Float, maxV: Float, fallback: Float = 0f): Float =
+        if (v.isFinite()) v.coerceIn(minV, maxV) else fallback
+
     inline fun cvToFreq(cv: Float): Float {
+        if (!cv.isFinite()) return C4_FREQ
         val clamped = cv.coerceIn(-6f, 6f)
         return C4_FREQ * 2f.pow(clamped)
     }
 
     inline fun freqToCv(freqHz: Float): Float {
-        val f = freqHz.coerceIn(8f, 20_000f)
+        val f = if (freqHz.isFinite()) freqHz.coerceIn(8f, 20_000f) else C4_FREQ
         return ln(f / C4_FREQ) / ln(2f)
     }
 
     inline fun midiToCv(note: Int): Float = (note - 60) / 12f
 
-    inline fun cvToMidi(cv: Float): Int = (cv * 12f + 60f).roundToInt().coerceIn(0, 127)
+    inline fun cvToMidi(cv: Float): Int =
+        safeRoundToInt(if (cv.isFinite()) cv * 12f + 60f else 60f, 60).coerceIn(0, 127)
 
     inline fun softClip5V(v: Float): Float {
         val s = sanitize(v)

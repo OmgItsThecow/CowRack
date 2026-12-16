@@ -156,7 +156,15 @@ class CompiledRackGraph(
                     NativeAudioBridge.mixAddBlock(dstBuf, srcBuf, 1f, DspMath.BLOCK_SIZE)
                 }
             }
-            m.process(ctx)
+            try {
+                m.process(ctx)
+            } catch (_: Throwable) {
+                for (pIdx in m.outputPolyBuffers.indices) {
+                    for (c in m.outputPolyBuffers[pIdx].indices) {
+                        m.outputPolyBuffers[pIdx][c].fill(0f)
+                    }
+                }
+            }
         }
         ctx.globalSyncPulse = false
 
@@ -170,10 +178,14 @@ class CompiledRackGraph(
                 sumR[i] += outMod.masterR[i]
             }
         }
+        for (i in 0 until DspMath.BLOCK_SIZE) {
+            sumL[i] = DspMath.safeClamp(sumL[i], -1f, 1f)
+            sumR[i] = DspMath.safeClamp(sumR[i], -1f, 1f)
+        }
         if (outInterleavedPcm != null) {
             for (i in 0 until DspMath.BLOCK_SIZE) {
-                outInterleavedPcm[i * 2] = (sumL[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                outInterleavedPcm[i * 2 + 1] = (sumR[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                outInterleavedPcm[i * 2] = DspMath.safeRoundToInt(sumL[i] * 32767f).coerceIn(-32768, 32767).toShort()
+                outInterleavedPcm[i * 2 + 1] = DspMath.safeRoundToInt(sumR[i] * 32767f).coerceIn(-32768, 32767).toShort()
             }
         }
     }
@@ -449,29 +461,47 @@ class ModularAudioEngine(
     }
 
     private fun audioLoop() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        val oboeActive = NativeAudioBridge.startOboe(DspMath.SAMPLE_RATE.toInt())
-        if (oboeActive) {
-            try {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+        val oboeStarted = runCatching { NativeAudioBridge.startOboe(DspMath.SAMPLE_RATE.toInt()) }.getOrDefault(false)
+        var shouldFallbackToAudioTrack = !oboeStarted
+        if (oboeStarted) {
+            shouldFallbackToAudioTrack = try {
                 runOboeProducerLoop()
+            } catch (_: Throwable) {
+                true
             } finally {
-                NativeAudioBridge.stopOboe()
+                runCatching { NativeAudioBridge.stopOboe() }
             }
-            return
         }
-        runAudioTrackLoop()
+        if (shouldFallbackToAudioTrack && running.get()) {
+            runCatching { runAudioTrackLoop() }
+        }
     }
 
-    private fun runOboeProducerLoop() {
+    private fun runOboeProducerLoop(): Boolean {
         val ringCapacity = 16_384
         val targetBufferedFrames = 512
         val sumL = FloatArray(DspMath.BLOCK_SIZE)
         val sumR = FloatArray(DspMath.BLOCK_SIZE)
         val blockBudgetNs = (DspMath.BLOCK_SIZE.toDouble() / 48000.0 * 1_000_000_000.0)
         var telemetryTick = 0
+        var backendRefreshTick = 0
+        var cachedBackendInfo = NativeAudioBridge.backendInfo()
         var cpuEma = 0f
+        var lastCbCount = NativeAudioBridge.callbackCount()
+        var lastCbAdvanceNs = System.nanoTime()
 
         while (running.get()) {
+            val cbCount = NativeAudioBridge.callbackCount()
+            val nowNs = System.nanoTime()
+            if (cbCount != lastCbCount) {
+                lastCbCount = cbCount
+                lastCbAdvanceNs = nowNs
+            } else if (nowNs - lastCbAdvanceNs > 2_500_000_000L) {
+                // Oboe callback stalled on device endpoint -> tear down Oboe and fall back cleanly to AudioTrack
+                return true
+            }
+
             val availWrite = NativeAudioBridge.availableWriteFrames()
             val buffered = (ringCapacity - availWrite).coerceAtLeast(0)
             if (buffered < targetBufferedFrames && availWrite >= DspMath.BLOCK_SIZE) {
@@ -484,30 +514,33 @@ class ModularAudioEngine(
                     sumR.fill(0f)
                 }
                 val t1 = System.nanoTime()
-                val load = ((t1 - t0).toDouble() / blockBudgetNs).toFloat().coerceIn(0f, 1.5f)
-                cpuEma = cpuEma * 0.9f + load * 0.1f
+                val load = DspMath.safeClamp(((t1 - t0).toDouble() / blockBudgetNs).toFloat(), 0f, 1.5f)
+                cpuEma = DspMath.safeClamp(cpuEma * 0.9f + load * 0.1f, 0f, 1.5f)
 
                 NativeAudioBridge.writeStereoBlock(sumL, sumR, DspMath.BLOCK_SIZE)
 
                 telemetryTick++
                 if (telemetryTick >= 12 && graph != null) {
                     telemetryTick = 0
-                    publishTelemetry(graph, cpuEma, oboeActive = true)
+                    backendRefreshTick++
+                    if (backendRefreshTick >= 30) {
+                        backendRefreshTick = 0
+                        cachedBackendInfo = NativeAudioBridge.backendInfo()
+                    }
+                    runCatching {
+                        publishTelemetry(graph, cpuEma, oboeActive = true, backendInfo = cachedBackendInfo)
+                    }
                 }
             } else {
                 LockSupport.parkNanos(750_000L)
             }
         }
+        return false
     }
 
-    private fun runAudioTrackLoop() {
-        val bufferFrames = 512
-        val minBytes = AudioTrack.getMinBufferSize(
-            48000,
-            AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(bufferFrames * 4)
-
+    private fun buildAudioTrack(minBytes: Int, lowLatency: Boolean): AudioTrack? = runCatching {
+        val bufBytes = if (lowLatency) minBytes else (minBytes * 2)
+        val perf = if (lowLatency) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY else AudioTrack.PERFORMANCE_MODE_NONE
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -522,13 +555,37 @@ class ModularAudioEngine(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build()
             )
-            .setBufferSizeInBytes(minBytes)
+            .setBufferSizeInBytes(bufBytes)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setPerformanceMode(perf)
             .build()
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { track.release() }
+            null
+        } else {
+            track
+        }
+    }.getOrNull()
 
-        runCatching { track.play() }
+    private fun runAudioTrackLoop() {
+        val bufferFrames = 512
+        val minBytes = AudioTrack.getMinBufferSize(
+            48000,
+            AudioFormat.CHANNEL_OUT_STEREO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(bufferFrames * 4)
 
+        var track: AudioTrack? = buildAudioTrack(minBytes, lowLatency = true)
+        if (track == null || runCatching { track.play() }.isFailure) {
+            runCatching { track?.release() }
+            track = buildAudioTrack(minBytes, lowLatency = false)
+            if (track == null || runCatching { track.play() }.isFailure) {
+                runCatching { track?.release() }
+                return
+            }
+        }
+
+        val activeTrack = track
         val pcmOut = ShortArray(DspMath.BLOCK_SIZE * 2)
         val sumL = FloatArray(DspMath.BLOCK_SIZE)
         val sumR = FloatArray(DspMath.BLOCK_SIZE)
@@ -546,50 +603,61 @@ class ModularAudioEngine(
                     pcmOut.fill(0)
                 }
                 val t1 = System.nanoTime()
-                val load = ((t1 - t0).toDouble() / blockBudgetNs).toFloat().coerceIn(0f, 1.5f)
-                cpuEma = cpuEma * 0.9f + load * 0.1f
+                val load = DspMath.safeClamp(((t1 - t0).toDouble() / blockBudgetNs).toFloat(), 0f, 1.5f)
+                cpuEma = DspMath.safeClamp(cpuEma * 0.9f + load * 0.1f, 0f, 1.5f)
 
-                track.write(pcmOut, 0, pcmOut.size)
+                activeTrack.write(pcmOut, 0, pcmOut.size)
 
                 telemetryTick++
                 if (telemetryTick >= 12 && graph != null) { // ~31 Hz UI telemetry update
                     telemetryTick = 0
-                    publishTelemetry(graph, cpuEma, oboeActive = false)
+                    runCatching {
+                        publishTelemetry(graph, cpuEma, oboeActive = false, backendInfo = "AudioTrack 48kHz")
+                    }
                 }
             }
+        } catch (_: Throwable) {
         } finally {
-            runCatching { track.stop(); track.release() }
+            runCatching { activeTrack.stop(); activeTrack.release() }
         }
     }
 
-    private fun publishTelemetry(graph: CompiledRackGraph, cpuLoad: Float, oboeActive: Boolean) {
+    private fun publishTelemetry(
+        graph: CompiledRackGraph,
+        cpuLoad: Float,
+        oboeActive: Boolean,
+        backendInfo: String
+    ) {
         var vuL = 0f
         var vuR = 0f
         for (o in graph.outModules) {
-            if (o.peakL > vuL) vuL = o.peakL
-            if (o.peakR > vuR) vuR = o.peakR
+            val pl = DspMath.safeClamp(o.peakL, 0f, 1f)
+            val pr = DspMath.safeClamp(o.peakR, 0f, 1f)
+            if (pl > vuL) vuL = pl
+            if (pr > vuR) vuR = pr
         }
         val modTele = HashMap<String, ModuleTelemetry>(graph.orderedModules.size)
         for (m in graph.orderedModules) {
-            modTele[m.instanceId] = m.buildTelemetry()
+            modTele[m.instanceId] = runCatching { m.buildTelemetry() }.getOrDefault(ModuleTelemetry())
         }
         val cableLevels = HashMap<String, Float>(graph.cables.size)
         val cableChannels = HashMap<String, Int>(graph.cables.size)
         for (edges in graph.incomingByModule.values) {
             for (e in edges) {
-                cableLevels[e.cableId] = (e.fromModule.blockRmsOutput(e.fromPortId) / 5f).coerceIn(0f, 1f)
+                val rawRms = e.fromModule.blockRmsOutput(e.fromPortId) / 5f
+                cableLevels[e.cableId] = DspMath.safeClamp(rawRms, 0f, 1f)
                 cableChannels[e.cableId] = e.fromModule.outputPolyChannels[e.fromPortIdx].coerceIn(1, DspModule.MAX_POLY_CHANNELS)
             }
         }
         onTelemetry(
             EngineTelemetry(
-                vuLeft = vuL.coerceIn(0f, 1f),
-                vuRight = vuR.coerceIn(0f, 1f),
-                dspCpuLoad = cpuLoad,
+                vuLeft = DspMath.safeClamp(vuL, 0f, 1f),
+                vuRight = DspMath.safeClamp(vuR, 0f, 1f),
+                dspCpuLoad = DspMath.safeClamp(cpuLoad, 0f, 1.5f),
                 cableRms = cableLevels,
                 cableChannels = cableChannels,
                 moduleTelemetry = modTele,
-                audioBackendInfo = if (oboeActive) NativeAudioBridge.backendInfo() else "AudioTrack 48kHz",
+                audioBackendInfo = backendInfo,
                 audioLatencyMs = if (oboeActive) NativeAudioBridge.latencyMs() else 10.7f,
                 xRunCount = if (oboeActive) NativeAudioBridge.xRunCount() else 0
             )

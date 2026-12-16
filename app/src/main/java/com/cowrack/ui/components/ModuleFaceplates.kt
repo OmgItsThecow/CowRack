@@ -213,10 +213,8 @@ fun EurorackModuleCard(
                 )
                 Spacer(Modifier.width(3.dp))
             }
-            if (telemetry.ledLevel > 0.05f) {
-                EuroLedDot(active = true, color = accent, size = 6.dp)
-                Spacer(Modifier.width(3.dp))
-            }
+            EuroLedDot(active = telemetry.ledLevel.isFinite() && telemetry.ledLevel > 0.05f, color = accent, size = 6.dp)
+            Spacer(Modifier.width(3.dp))
             Box {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
@@ -494,7 +492,8 @@ private fun ModuleCustomBody(
                     OledDisplayFrame(modifier = Modifier.fillMaxWidth()) {
                         Column {
                             Text("MASTER BUS", color = CowRackColors.Turquoise, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Text("DSP ${(dspCpuLoad * 100f).roundToInt()}% · 48kHz", color = CowRackColors.TextSecondary, fontSize = 8.5.sp, fontFamily = FontFamily.Monospace)
+                            val cpuPct = if (dspCpuLoad.isFinite()) (dspCpuLoad * 100f).roundToInt().coerceIn(0, 999) else 0
+                            Text("DSP ${cpuPct}% · 48kHz", color = CowRackColors.TextSecondary, fontSize = 8.5.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                     StandardParamsGrid(module, accent, ccBindings, midiLearnTarget, onParamChange, onStartMidiLearn, knobSize = 34)
@@ -518,17 +517,21 @@ private fun ModuleCustomBody(
                         if (xy) {
                             val p = Path()
                             for (i in c1.indices) {
-                                val x = (c1[i] * 0.45f + 0.5f) * w
-                                val y = (-c2[i] * 0.45f + 0.5f) * h
+                                val s1 = c1[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
+                                val s2 = c2[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
+                                val x = (s1 * 0.45f + 0.5f) * w
+                                val y = (-s2 * 0.45f + 0.5f) * h
                                 if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
                             }
                             drawPath(p, CowRackColors.Turquoise, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
                         } else {
                             val p1 = Path(); val p2 = Path()
                             for (i in c1.indices) {
+                                val s1 = c1[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
+                                val s2 = c2[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
                                 val x = (i.toFloat() / (c1.size - 1)) * w
-                                val y1 = (0.5f - c1[i] * 0.44f) * h
-                                val y2 = (0.5f - c2[i] * 0.44f) * h
+                                val y1 = (0.5f - s1 * 0.44f) * h
+                                val y2 = (0.5f - s2 * 0.44f) * h
                                 if (i == 0) { p1.moveTo(x, y1); p2.moveTo(x, y2) }
                                 else { p1.lineTo(x, y1); p2.lineTo(x, y2) }
                             }

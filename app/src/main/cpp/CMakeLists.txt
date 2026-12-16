@@ -15,3 +15,5 @@ target_link_libraries(cowrack_native
     log
     android
 )
+
+target_link_options(cowrack_native PRIVATE "-Wl,-z,max-page-size=16384")

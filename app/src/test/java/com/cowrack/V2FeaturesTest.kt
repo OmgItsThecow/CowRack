@@ -1,5 +1,6 @@
 package com.cowrack
 
+import com.cowrack.data.FactoryPatches
 import com.cowrack.data.SubRackLibrary
 import com.cowrack.dsp.CompiledRackGraph
 import com.cowrack.dsp.DspContext
@@ -214,5 +215,41 @@ class V2FeaturesTest {
 
         assertNull(CowSyncPacket.decode("INVALID|PACKET"))
         assertNull(CowSyncPacket.decode("COWSYNC1|a|b|not_a_float|0|4|1|0|0|0"))
+    }
+
+    @Test
+    fun testDefaultAcidPatchRuns5SecondsWithoutNanOrCrash() {
+        val patch = FactoryPatches.defaultPatch()
+        val pool = HashMap<String, DspModule>()
+        val graph = CompiledRackGraph.compile(patch, pool)
+        val ctx = DspContext()
+        val outL = FloatArray(DspMath.BLOCK_SIZE)
+        val outR = FloatArray(DspMath.BLOCK_SIZE)
+        val pcmOut = ShortArray(DspMath.BLOCK_SIZE * 2)
+        var nonZeroSamples = 0
+
+        // 5.0 seconds at 48 kHz with 128-frame blocks = 1875 blocks
+        repeat(1875) {
+            graph.renderBlock(ctx, pcmOut, outL, outR)
+            for (i in 0 until DspMath.BLOCK_SIZE) {
+                assertTrue("Left sample $i must be finite", outL[i].isFinite())
+                assertTrue("Right sample $i must be finite", outR[i].isFinite())
+                if (abs(outL[i]) > 0.001f || abs(outR[i]) > 0.001f) {
+                    nonZeroSamples++
+                }
+            }
+        }
+        assertTrue("Default patch should produce active audio over 5 seconds", nonZeroSamples > 1000)
+    }
+
+    @Test
+    fun testNanSafeMathHelpers() {
+        assertEquals(60, DspMath.cvToMidi(Float.NaN))
+        assertEquals(60, DspMath.cvToMidi(Float.POSITIVE_INFINITY))
+        assertEquals(DspMath.C4_FREQ, DspMath.cvToFreq(Float.NaN), 0.001f)
+        assertEquals(0, DspMath.safeRoundToInt(Float.NaN))
+        assertEquals(-1, DspMath.safeRoundToInt(Float.NEGATIVE_INFINITY, -1))
+        assertEquals(0f, DspMath.safeClamp(Float.NaN, -1f, 1f), 0.001f)
+        assertEquals(0.5f, DspMath.safeClamp(Float.POSITIVE_INFINITY, 0f, 1f, 0.5f), 0.001f)
     }
 }

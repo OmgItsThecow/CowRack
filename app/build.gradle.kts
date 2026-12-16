@@ -5,8 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val appVersionName: String = (findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
-val appVersionCode: Int = (findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 10100
+val appVersionName: String = (findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() } ?: "2.0.0"
+val appVersionCode: Int = (findProperty("appVersionCode") as? String)?.toIntOrNull() ?: 20000
 
 android {
     namespace = "com.cowrack"
@@ -28,7 +28,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments("-DANDROID_STL=c++_shared")
-                cppFlags("-std=c++20 -O3 -ffast-math")
+                cppFlags("-std=c++20 -O3")
             }
         }
         ndk {
