@@ -9,7 +9,7 @@ import kotlin.math.tanh
 
 class VcfDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCF) {
     private val svfs = Array(MAX_POLY_CHANNELS) { ZdfSvf() }
-    private val svfState2 = FloatArray(2)
+    private val svfStates2 = Array(MAX_POLY_CHANNELS) { FloatArray(2) }
 
     override fun process(ctx: DspContext) {
         val cutoff = p(0)
@@ -23,46 +23,6 @@ class VcfDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCF) {
 
         for (pIdx in 0..3) outputPolyChannels[pIdx] = chCount
 
-        if (chCount == 1) {
-            val audioIn = inBuf(0)
-            val cutCv = inBuf(1)
-            val resCv = inBuf(2)
-            val oLp = outBuf(0); val oBp = outBuf(1); val oHp = outBuf(2); val oNotch = outBuf(3)
-            if (NativeAudioBridge.zdfSvfBlock(
-                    inBuf = audioIn,
-                    cutBuf = cutCv,
-                    hasCut = hasCut,
-                    resBuf = resCv,
-                    hasRes = hasRes,
-                    lpOut = oLp,
-                    bpOut = oBp,
-                    hpOut = oHp,
-                    notchOut = oNotch,
-                    state2 = svfState2,
-                    cutoff = cutoff,
-                    res = res,
-                    cvAmt = cvAmt,
-                    drive = drive,
-                    sampleRate = ctx.sampleRate,
-                    count = DspMath.BLOCK_SIZE
-                )
-            ) {
-                return
-            }
-            val svf = svfs[0]
-            for (i in 0 until DspMath.BLOCK_SIZE) {
-                val fc = (cutoff * 2f.pow((if (hasCut) cutCv[i] * cvAmt else 0f).coerceIn(-5f, 5f))).coerceIn(20f, 19_000f)
-                val rq = (res + if (hasRes) resCv[i] / 6f else 0f).coerceIn(0f, 0.975f)
-                val driven = tanh((DspMath.sanitize(audioIn[i]) / 5f) * drive) * 5f
-                svf.process(driven, fc, rq)
-                oLp[i] = svf.lp
-                oBp[i] = svf.bp
-                oHp[i] = svf.hp
-                oNotch[i] = svf.notch
-            }
-            return
-        }
-
         val chIn0 = inputPolyChannels[0]
         val chIn1 = inputPolyChannels[1]
         val chIn2 = inputPolyChannels[2]
@@ -74,6 +34,29 @@ class VcfDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCF) {
             val oBp = outputPolyBuffers[1][ch]
             val oHp = outputPolyBuffers[2][ch]
             val oNotch = outputPolyBuffers[3][ch]
+
+            if (NativeAudioBridge.zdfSvfBlock(
+                    inBuf = audioIn,
+                    cutBuf = cutCv,
+                    hasCut = hasCut,
+                    resBuf = resCv,
+                    hasRes = hasRes,
+                    lpOut = oLp,
+                    bpOut = oBp,
+                    hpOut = oHp,
+                    notchOut = oNotch,
+                    state2 = svfStates2[ch],
+                    cutoff = cutoff,
+                    res = res,
+                    cvAmt = cvAmt,
+                    drive = drive,
+                    sampleRate = ctx.sampleRate,
+                    count = DspMath.BLOCK_SIZE
+                )
+            ) {
+                continue
+            }
+
             val svf = svfs[ch]
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 val fc = (cutoff * 2f.pow((if (hasCut) cutCv[i] * cvAmt else 0f).coerceIn(-5f, 5f))).coerceIn(20f, 19_000f)

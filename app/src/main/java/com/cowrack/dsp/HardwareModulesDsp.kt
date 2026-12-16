@@ -30,12 +30,14 @@ class PluckDsp(instanceId: String) : DspModule(instanceId, ModuleType.PLUCK) {
     private val prevStrum = BooleanArray(MAX_POLY_CHANNELS)
     private val burstRemaining = IntArray(MAX_POLY_CHANNELS)
     private val modalBank = Array(MAX_POLY_CHANNELS) { Array(4) { ZdfSvf() } }
+    private val voiceActiveFrames = IntArray(MAX_POLY_CHANNELS)
     private val rng = XorShift32(0x710C4 xor instanceId.hashCode())
     @Volatile private var lastLed = 0f
 
     override fun onUiCommand(command: String, arg: String) {
         if (command == "strum") {
             burstRemaining[0] = 64
+            voiceActiveFrames[0] = 48_000 * 4
         }
     }
 
@@ -68,16 +70,35 @@ class PluckDsp(instanceId: String) : DspModule(instanceId, ModuleType.PLUCK) {
         for (v in 0 until chCount) {
             val pitchArr = if (v < inputPolyChannels[0]) inputPolyBuffers[0][v] else inputPolyBuffers[0][0]
             val strumArr = if (v < inputPolyChannels[1]) inputPolyBuffers[1][v] else inputPolyBuffers[1][0]
+
+            var hasRisingStrum = false
+            if (hasStrum) {
+                for (i in 0 until DspMath.BLOCK_SIZE) {
+                    if (strumArr[i] > 1.5f) {
+                        hasRisingStrum = true
+                        break
+                    }
+                }
+            }
+            if (!hasExcite && !hasRisingStrum && burstRemaining[v] == 0 && voiceActiveFrames[v] <= 0) {
+                prevStrum[v] = false
+                continue
+            }
+
             val line = delayLines[v]
             val pan = if (chCount == 1) 0.5f else (v.toFloat() / (chCount - 1)) * 0.7f + 0.15f
             val gL = cos(pan * PI.toFloat() * 0.5f) * norm * gain * 3.8f
             val gR = sin(pan * PI.toFloat() * 0.5f) * norm * gain * 3.8f
+            var lastCv = Float.NaN
+            var cachedFreq = 130.8128f
+            var voicePeak = 0f
 
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 if (hasStrum) {
                     val sHigh = strumArr[i] > 1.5f
                     if (sHigh && !prevStrum[v]) {
                         burstRemaining[v] = (48 + (1f - baseBright) * 64).toInt()
+                        voiceActiveFrames[v] = 48_000 * 4
                     }
                     prevStrum[v] = sHigh
                 }
@@ -88,7 +109,12 @@ class PluckDsp(instanceId: String) : DspModule(instanceId, ModuleType.PLUCK) {
                     exc += rng.nextBipolar() * 1.1f
                 }
 
-                val freq = DspMath.cvToFreq(if (hasPitch) pitchArr[i] else -1f).coerceIn(28f, 6000f)
+                val cv = if (hasPitch) pitchArr[i] else -1f
+                if (cv != lastCv) {
+                    lastCv = cv
+                    cachedFreq = DspMath.cvToFreq(cv).coerceIn(28f, 6000f)
+                }
+                val freq = cachedFreq
                 val bright = (baseBright + if (hasBrtCv) inputPolyBuffers[4][0][i] * 0.15f else 0f).coerceIn(0.05f, 0.98f)
                 val struct = (baseStruct + if (hasStrCv) inputPolyBuffers[3][0][i] * 0.15f else 0f).coerceIn(0f, 1f)
 
@@ -129,7 +155,14 @@ class PluckDsp(instanceId: String) : DspModule(instanceId, ModuleType.PLUCK) {
                 outL[i] += oL
                 outR[i] += oR
                 val a = abs(sample)
+                if (a > voicePeak) voicePeak = a
                 if (a > maxPeak) maxPeak = a
+            }
+
+            if (voicePeak > 1e-4f || hasExcite || burstRemaining[v] > 0) {
+                voiceActiveFrames[v] = (voiceActiveFrames[v] - DspMath.BLOCK_SIZE).coerceAtLeast(DspMath.BLOCK_SIZE * 4)
+            } else {
+                voiceActiveFrames[v] = (voiceActiveFrames[v] - DspMath.BLOCK_SIZE).coerceAtLeast(0)
             }
         }
 
@@ -238,11 +271,17 @@ class WtVcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.WT_VCO) {
             val pitchArr = if (v < inputPolyChannels[0]) inputPolyBuffers[0][v] else inputPolyBuffers[0][0]
             val outArr = outputPolyBuffers[0][v]
             val subArr = outputPolyBuffers[1][v]
+            var lastCv = Float.NaN
+            var cachedFreq = 261.62558f
 
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 val fm = if (hasFm) inputPolyBuffers[3][0][i] * 0.25f else 0f
                 val cv = (if (hasPitch) pitchArr[i] else 0f) + semiOff + fm
-                val freq = DspMath.cvToFreq(cv).coerceIn(8f, 18_000f)
+                if (cv != lastCv) {
+                    lastCv = cv
+                    cachedFreq = DspMath.cvToFreq(cv).coerceIn(8f, 18_000f)
+                }
+                val freq = cachedFreq
 
                 phases[v] += freq / DspMath.SAMPLE_RATE
                 if (phases[v] >= 1f) phases[v] -= 1f
@@ -438,21 +477,28 @@ class EqCompDsp(instanceId: String) : DspModule(instanceId, ModuleType.EQ_COMP) 
 
         val attCoef = exp(-1.0 / (attSec * DspMath.SAMPLE_RATE)).toFloat()
         val relCoef = exp(-1.0 / (relSec * DspMath.SAMPLE_RATE)).toFloat()
+        val threshLin = 10f.pow(threshDb / 20f)
+        val invLn10 = 1f / ln(10f)
+        val slope = 1f - 1f / ratio
         var grMax = 0f
 
         for (i in 0 until DspMath.BLOCK_SIZE) {
             val eqL = highL.process(hMidL.process(lMidL.process(lowL.process(monoL[i]))))
             val eqR = highR.process(hMidR.process(lMidR.process(lowR.process(monoR[i]))))
 
-            val keyNorm = if (hasSc) abs(scMono[i]) / 5f else max(abs(eqL), abs(eqR)) / 5f
+            val keyNorm = if (hasSc) abs(scMono[i]) * 0.2f else max(abs(eqL), abs(eqR)) * 0.2f
             val coef = if (keyNorm > env) attCoef else relCoef
             env = keyNorm + (env - keyNorm) * coef
 
-            val envDb = 20f * (ln(env.coerceAtLeast(1e-5f)) / ln(10f))
-            val overDb = (envDb - threshDb).coerceAtLeast(0f)
-            val grDb = overDb * (1f - 1f / ratio)
-            if (grDb > grMax) grMax = grDb
-            val compGain = 10f.pow(-grDb / 20f) * makeup
+            val compGain: Float
+            if (env <= threshLin) {
+                compGain = makeup
+            } else {
+                val envDb = 20f * ln(env.coerceAtLeast(1e-5f)) * invLn10
+                val grDb = (envDb - threshDb).coerceAtLeast(0f) * slope
+                if (grDb > grMax) grMax = grDb
+                compGain = 10f.pow(-grDb / 20f) * makeup
+            }
 
             outL[i] = DspMath.softClip5V(eqL * compGain)
             outR[i] = DspMath.softClip5V(eqR * compGain)
