@@ -15,6 +15,11 @@ class PatchRepository(private val context: Context) {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
+        private val compactJson = Json {
+            prettyPrint = false
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
         private const val PREFS_NAME = "cowrack_prefs"
         private const val KEY_ACTIVE_PATCH_JSON = "active_patch_json"
     }
@@ -67,7 +72,7 @@ class PatchRepository(private val context: Context) {
 
     fun saveLastActivePatch(patch: RackPatch) {
         runCatching {
-            val encoded = json.encodeToString(patch)
+            val encoded = compactJson.encodeToString(patch)
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_ACTIVE_PATCH_JSON, encoded)

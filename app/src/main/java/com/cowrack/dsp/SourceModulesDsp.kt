@@ -44,6 +44,9 @@ class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
             var ph = phases[v]
             var dPh = driftPhases[v]
             var pSync = prevSync[v]
+            var lastCv = Float.NaN
+            var cachedFreq = DspMath.C4_FREQ
+            val hasDrift = driftAmt > 0.001f
 
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 if (hasSync) {
@@ -52,20 +55,26 @@ class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
                     pSync = sHigh
                 }
 
-                dPh += 0.37f / DspMath.SAMPLE_RATE
-                if (dPh >= 1f) dPh -= 1f
-                val analogDrift = sin(dPh * DspMath.TWO_PI) * 0.008f * driftAmt
+                val analogDrift = if (hasDrift) {
+                    dPh += 0.37f / DspMath.SAMPLE_RATE
+                    if (dPh >= 1f) dPh -= 1f
+                    DspMath.fastSin01(dPh) * 0.008f * driftAmt
+                } else 0f
 
                 val pitchCv = (if (hasPitch) pitchIn[i] else 0f) + baseSemiOffset + analogDrift +
                     (if (hasFm) fmIn[i] * fmAmt else 0f)
-                val freq = DspMath.cvToFreq(pitchCv).coerceIn(4f, 19_500f)
+                if (pitchCv != lastCv) {
+                    lastCv = pitchCv
+                    cachedFreq = DspMath.cvToFreq(pitchCv).coerceIn(4f, 19_500f)
+                }
+                val freq = cachedFreq
                 val dt = freq / DspMath.SAMPLE_RATE
 
                 ph += dt
                 if (ph >= 1f) ph -= 1f
 
                 val pw = (basePw + (if (hasPw) (pwmIn[i] / 5f) * pwmAmt else 0f)).coerceIn(0.05f, 0.95f)
-                outSin[i] = sin(ph * DspMath.TWO_PI) * 5f
+                outSin[i] = DspMath.fastSin01(ph) * 5f
                 outTri[i] = (1f - 4f * abs(ph - 0.5f)) * 5f
                 outSaw[i] = PolyBlep.saw(ph, dt) * 5f
                 outPls[i] = PolyBlep.pulse(ph, pw, dt) * 5f

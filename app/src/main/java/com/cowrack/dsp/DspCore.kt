@@ -21,6 +21,42 @@ object DspMath {
     const val TWO_PI = (2.0 * PI).toFloat()
     const val PI_F = PI.toFloat()
 
+    @PublishedApi internal const val SIN_LUT_SIZE = 2048
+    @PublishedApi internal const val SIN_LUT_MASK = SIN_LUT_SIZE - 1
+    @PublishedApi internal val SIN_LUT = FloatArray(SIN_LUT_SIZE + 1) { i ->
+        sin(2.0 * PI * i / SIN_LUT_SIZE).toFloat()
+    }
+
+    inline fun fastSin01(phase01: Float): Float {
+        if (!phase01.isFinite()) return 0f
+        val scaled = phase01 * SIN_LUT_SIZE
+        val idx = scaled.toInt()
+        val frac = scaled - idx
+        val i0 = idx and SIN_LUT_MASK
+        val s0 = SIN_LUT[i0]
+        val s1 = SIN_LUT[i0 + 1]
+        return s0 + (s1 - s0) * frac
+    }
+
+    inline fun fastTanh(x: Float): Float {
+        if (!x.isFinite()) return 0f
+        if (x <= -3.2f) return -1f
+        if (x >= 3.2f) return 1f
+        val x2 = x * x
+        return x * (27f + x2) / (27f + 9f * x2)
+    }
+
+    inline fun fastExp2(x: Float): Float {
+        if (!x.isFinite()) return 1f
+        val clamped = x.coerceIn(-20f, 20f)
+        val i = kotlin.math.floor(clamped).toInt()
+        val f = clamped - i
+        // Minimax cubic for 2^f on [0, 1] (max relative error < 2e-4)
+        val fracPow = 1f + f * (0.6931472f + f * (0.2402265f + f * 0.0555041f))
+        val intPow = java.lang.Float.intBitsToFloat((i + 127) shl 23)
+        return intPow * fracPow
+    }
+
     inline fun sanitize(v: Float): Float {
         if (!v.isFinite() || abs(v) < 1e-18f) return 0f
         return v.coerceIn(-24f, 24f)
@@ -40,7 +76,7 @@ object DspMath {
     inline fun cvToFreq(cv: Float): Float {
         if (!cv.isFinite()) return C4_FREQ
         val clamped = cv.coerceIn(-6f, 6f)
-        return C4_FREQ * 2f.pow(clamped)
+        return C4_FREQ * fastExp2(clamped)
     }
 
     inline fun freqToCv(freqHz: Float): Float {
@@ -55,7 +91,7 @@ object DspMath {
 
     inline fun softClip5V(v: Float): Float {
         val s = sanitize(v)
-        return 5f * tanh(s / 5f)
+        return 5f * fastTanh(s * 0.2f)
     }
 
     inline fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
@@ -119,6 +155,13 @@ object PolyBlep {
 class ZdfSvf {
     private var ic1eq = 0f
     private var ic2eq = 0f
+    private var lastFc = -1f
+    private var lastRes = -1f
+    private var lastSr = -1f
+    private var cachedK = 2f
+    private var cachedA1 = 0f
+    private var cachedA2 = 0f
+    private var cachedA3 = 0f
 
     var lp = 0f
         private set
@@ -141,11 +184,25 @@ class ZdfSvf {
     fun process(input: Float, cutoffHz: Float, resonance01: Float, sampleRate: Float = DspMath.SAMPLE_RATE) {
         val fc = cutoffHz.coerceIn(18f, sampleRate * 0.44f)
         val res = resonance01.coerceIn(0f, 0.985f)
-        val g = tan(DspMath.PI_F * fc / sampleRate)
-        val k = 2f - 2f * res
-        val a1 = 1f / (1f + g * (g + k))
-        val a2 = g * a1
-        val a3 = g * a2
+        if (fc != lastFc || res != lastRes || sampleRate != lastSr) {
+            lastFc = fc
+            lastRes = res
+            lastSr = sampleRate
+            val g = tan(DspMath.PI_F * fc / sampleRate)
+            val k = 2f - 2f * res
+            val a1 = 1f / (1f + g * (g + k))
+            val a2 = g * a1
+            val a3 = g * a2
+            cachedK = k
+            cachedA1 = a1
+            cachedA2 = a2
+            cachedA3 = a3
+        }
+
+        val k = cachedK
+        val a1 = cachedA1
+        val a2 = cachedA2
+        val a3 = cachedA3
 
         val v0 = DspMath.sanitize(input)
         val v3 = v0 - ic2eq

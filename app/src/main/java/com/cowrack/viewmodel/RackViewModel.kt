@@ -36,6 +36,8 @@ import com.cowrack.sync.LinkSyncState
 import com.cowrack.update.AndroidAppUpdater
 import com.cowrack.update.ReleaseUpdateInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -301,7 +303,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
             redoStack.clear()
         }
         audioEngine.updatePatch(newPatch)
-        repo.saveLastActivePatch(newPatch)
+        scheduleSaveActivePatch(newPatch, immediate = true)
         val bpm = newPatch.modules.firstOrNull { it.type == ModuleType.CLOCK }?.params?.get("bpm") ?: linkManager.localBpm
         linkManager.updateLocalState(bpm, _uiState.value.isPlaying)
         _uiState.update {
@@ -478,6 +480,16 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(statusMessage = "Expanded case to ${cur.rowCount + 1} rows") }
     }
 
+    private var pendingSaveJob: Job? = null
+
+    private fun scheduleSaveActivePatch(patch: RackPatch, immediate: Boolean = false) {
+        pendingSaveJob?.cancel()
+        pendingSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            if (!immediate) delay(350L)
+            repo.saveLastActivePatch(patch)
+        }
+    }
+
     fun setModuleParam(moduleId: String, paramId: String, value: Float, pushUndo: Boolean = false) {
         audioEngine.updateModuleParam(moduleId, paramId, value)
         val cur = _uiState.value.patch
@@ -503,8 +515,8 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         if (pushUndo) {
             applyPatch(newPatch, pushUndo = true)
         } else {
-            repo.saveLastActivePatch(newPatch)
             _uiState.update { it.copy(patch = newPatch) }
+            scheduleSaveActivePatch(newPatch, immediate = false)
         }
     }
 
@@ -965,8 +977,8 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val np = cur.copy(modules = updatedMods)
-            repo.saveLastActivePatch(np)
             _uiState.update { it.copy(patch = np, morphAmount = clampedT) }
+            scheduleSaveActivePatch(np, immediate = false)
         } else {
             _uiState.update { it.copy(morphAmount = clampedT) }
         }

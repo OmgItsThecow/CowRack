@@ -300,17 +300,15 @@ abstract class DspModule(
     fun blockRmsOutput(portId: String): Float {
         val idx = outputIndex(portId)
         if (idx < 0) return 0f
-        val chCount = outputPolyChannels[idx].coerceIn(1, MAX_POLY_CHANNELS)
+        val buf = outputPolyBuffers[idx][0]
         var sumSq = 0f
-        val poly = outputPolyBuffers[idx]
-        for (c in 0 until chCount) {
-            val buf = poly[c]
-            for (i in buf.indices) {
-                val s = buf[i]
-                sumSq += s * s
-            }
+        var i = 0
+        while (i < DspMath.BLOCK_SIZE) {
+            val s = buf[i]
+            sumSq += s * s
+            i += 4
         }
-        return sqrt(sumSq / (DspMath.BLOCK_SIZE * chCount))
+        return sqrt(sumSq / (DspMath.BLOCK_SIZE / 4))
     }
 
     abstract fun process(ctx: DspContext)

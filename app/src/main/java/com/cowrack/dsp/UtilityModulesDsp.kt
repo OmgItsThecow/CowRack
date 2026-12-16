@@ -185,6 +185,28 @@ class EnvDsp(instanceId: String) : DspModule(instanceId, ModuleType.ENV) {
             var pT = prevTrig[ch]
             var eoc = eocFrames[ch]
 
+            if (st == 0 && e == 0f && !cycle && eoc == 0) {
+                var anyHigh = false
+                if (hasGate) {
+                    for (i in 0 until DspMath.BLOCK_SIZE) {
+                        if (gateIn[i] > 1.5f) { anyHigh = true; break }
+                    }
+                }
+                if (!anyHigh && hasTrig) {
+                    for (i in 0 until DspMath.BLOCK_SIZE) {
+                        if (trigIn[i] > 1.5f) { anyHigh = true; break }
+                    }
+                }
+                if (!anyHigh) {
+                    prevGate[ch] = false
+                    prevTrig[ch] = false
+                    oEnv.fill(0f)
+                    oInv.fill(5f)
+                    oEoc.fill(0f)
+                    continue
+                }
+            }
+
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 val gHigh = hasGate && gateIn[i] > 1.5f
                 if (hasGate) {

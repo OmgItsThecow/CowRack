@@ -520,10 +520,10 @@ class ModularAudioEngine(
                 NativeAudioBridge.writeStereoBlock(sumL, sumR, DspMath.BLOCK_SIZE)
 
                 telemetryTick++
-                if (telemetryTick >= 12 && graph != null) {
+                if (telemetryTick >= 24 && graph != null) {
                     telemetryTick = 0
                     backendRefreshTick++
-                    if (backendRefreshTick >= 30) {
+                    if (backendRefreshTick >= 15) {
                         backendRefreshTick = 0
                         cachedBackendInfo = NativeAudioBridge.backendInfo()
                     }
@@ -609,7 +609,7 @@ class ModularAudioEngine(
                 activeTrack.write(pcmOut, 0, pcmOut.size)
 
                 telemetryTick++
-                if (telemetryTick >= 12 && graph != null) { // ~31 Hz UI telemetry update
+                if (telemetryTick >= 24 && graph != null) { // ~15.6 Hz UI telemetry update
                     telemetryTick = 0
                     runCatching {
                         publishTelemetry(graph, cpuEma, oboeActive = false, backendInfo = "AudioTrack 48kHz")

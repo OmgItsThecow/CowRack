@@ -318,12 +318,13 @@ fun RackCanvasView(
                         ) {
                             for (mod in rowModules) {
                                 val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
+                                val isOutMod = mod.type == com.cowrack.model.ModuleType.OUT
                                 EurorackModuleCard(
                                     module = mod,
                                     telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
-                                    dspCpuLoad = telemetry.dspCpuLoad,
-                                    vuLeft = telemetry.vuLeft,
-                                    vuRight = telemetry.vuRight,
+                                    dspCpuLoad = if (isOutMod) telemetry.dspCpuLoad else 0f,
+                                    vuLeft = if (isOutMod) telemetry.vuLeft else 0f,
+                                    vuRight = if (isOutMod) telemetry.vuRight else 0f,
                                     cables = patch.cables,
                                     cableRms = telemetry.cableRms,
                                     ccBindings = patch.ccBindings,

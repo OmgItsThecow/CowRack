@@ -437,7 +437,7 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
         for (i in 0 until DspMath.BLOCK_SIZE) {
             modPhase += 0.65f / DspMath.SAMPLE_RATE
             if (modPhase >= 1f) modPhase -= 1f
-            val lfo = sin(modPhase * DspMath.TWO_PI) * 18f * modAmt
+            val lfo = DspMath.fastSin01(modPhase) * 18f * modAmt
 
             val iL = DspMath.sanitize(inL[i])
             val iR = DspMath.sanitize(inR[i])
@@ -459,7 +459,7 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
             shimReadA = (shimReadA + 2f) % shimmerBuf.size
             val shimReadB = (shimReadA + shimmerBuf.size * 0.5f) % shimmerBuf.size
             val phase01 = shimReadA / shimmerBuf.size
-            val wA = 0.5f * (1f - cos(DspMath.TWO_PI * phase01))
+            val wA = 0.5f * (1f - DspMath.fastSin01(phase01 + 0.25f))
             val shimSample = shimmerBuf[shimReadA.toInt()] * wA + shimmerBuf[shimReadB.toInt()] * (1f - wA)
             val effShim = (baseShim + if (inputConnected[2]) shimCv[i] * 0.15f else 0f).coerceIn(0f, 0.85f)
 
