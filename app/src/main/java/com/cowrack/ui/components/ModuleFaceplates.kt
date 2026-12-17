@@ -120,9 +120,7 @@ fun EurorackModuleCard(
     onDeleteModule: () -> Unit,
     onJackPositioned: (PortRef, LayoutCoordinates) -> Unit,
     onTapJack: (PortRef) -> Unit,
-    onJackDragStart: (PortRef, Offset) -> Unit,
-    onJackDragDelta: (Offset) -> Unit,
-    onJackDragEnd: () -> Unit
+    onLongPressJack: (PortRef) -> Unit = {}
 ) {
     val type = module.type
     val accent = type.category.accentColor
@@ -319,9 +317,7 @@ fun EurorackModuleCard(
                         dragSourcePort = dragSourcePort,
                         onJackPositioned = onJackPositioned,
                         onTapJack = onTapJack,
-                        onJackDragStart = onJackDragStart,
-                        onJackDragDelta = onJackDragDelta,
-                        onJackDragEnd = onJackDragEnd
+                        onLongPressJack = onLongPressJack
                     )
                 }
                 if (outputs.isNotEmpty()) {
@@ -334,9 +330,7 @@ fun EurorackModuleCard(
                         isOutputGroup = true,
                         onJackPositioned = onJackPositioned,
                         onTapJack = onTapJack,
-                        onJackDragStart = onJackDragStart,
-                        onJackDragDelta = onJackDragDelta,
-                        onJackDragEnd = onJackDragEnd
+                        onLongPressJack = onLongPressJack
                     )
                 }
             }
@@ -374,9 +368,7 @@ private fun JackGroupRow(
     isOutputGroup: Boolean = false,
     onJackPositioned: (PortRef, LayoutCoordinates) -> Unit,
     onTapJack: (PortRef) -> Unit,
-    onJackDragStart: (PortRef, Offset) -> Unit,
-    onJackDragDelta: (Offset) -> Unit,
-    onJackDragEnd: () -> Unit
+    onLongPressJack: (PortRef) -> Unit
 ) {
     FlowRow(
         modifier = Modifier
@@ -406,9 +398,7 @@ private fun JackGroupRow(
                 isCompatibleTarget = isCompat,
                 onJackPositioned = onJackPositioned,
                 onTapJack = { onTapJack(ref) },
-                onDragStart = { center -> onJackDragStart(ref, center) },
-                onDragDelta = onJackDragDelta,
-                onDragEnd = onJackDragEnd
+                onLongPressJack = { onLongPressJack(ref) }
             )
         }
     }

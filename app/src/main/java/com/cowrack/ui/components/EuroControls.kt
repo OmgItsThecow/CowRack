@@ -298,16 +298,11 @@ fun EuroJack(
     isCompatibleTarget: Boolean,
     onJackPositioned: (PortRef, LayoutCoordinates) -> Unit,
     onTapJack: () -> Unit,
-    onDragStart: (Offset) -> Unit,
-    onDragDelta: (Offset) -> Unit,
-    onDragEnd: () -> Unit
+    onLongPressJack: () -> Unit = {}
 ) {
     val ref = remember(moduleId, port.id) { PortRef(moduleId, port.id, port.direction, port.kind) }
-    val latestOnDragStart by rememberUpdatedState(onDragStart)
-    val latestOnDragDelta by rememberUpdatedState(onDragDelta)
-    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnTap by rememberUpdatedState(onTapJack)
-    var localCenter by remember { mutableStateOf(Offset.Zero) }
+    val latestOnLongPress by rememberUpdatedState(onLongPressJack)
     val kindColor = port.kind.color
     val isOutput = port.direction == PortDirection.OUTPUT
 
@@ -320,21 +315,12 @@ fun EuroJack(
             modifier = Modifier
                 .size(28.dp)
                 .onGloballyPositioned { coords ->
-                    localCenter = Offset(coords.size.width / 2f, coords.size.height / 2f)
                     onJackPositioned(ref, coords)
                 }
                 .pointerInput(moduleId, port.id) {
-                    detectTapGestures(onTap = { latestOnTap() })
-                }
-                .pointerInput(moduleId, port.id) {
-                    detectDragGestures(
-                        onDragStart = { _ -> latestOnDragStart(localCenter) },
-                        onDragEnd = { latestOnDragEnd() },
-                        onDragCancel = { latestOnDragEnd() },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            latestOnDragDelta(dragAmount)
-                        }
+                    detectTapGestures(
+                        onTap = { latestOnTap() },
+                        onLongPress = { latestOnLongPress() }
                     )
                 }
         ) {

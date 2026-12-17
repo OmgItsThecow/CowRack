@@ -1,18 +1,20 @@
 package com.cowrack.ui.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,26 +23,24 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,13 +74,23 @@ import com.cowrack.model.CablePalette
 import com.cowrack.model.MidiCcBinding
 import com.cowrack.model.MidiMessageLogEntry
 import com.cowrack.model.ModuleInstance
+import com.cowrack.model.ModuleType
+import com.cowrack.model.PortDirection
 import com.cowrack.model.PortRef
 import com.cowrack.model.RackPatch
 import com.cowrack.ui.theme.CowRackColors
+import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private data class DisplayRail(
+    val logicalRowIdx: Int,
+    val modules: List<ModuleInstance>,
+    val showAddOnRail: Boolean,
+    val showAddBelow: Boolean,
+    val railWidthDp: Float
+)
 
 @Composable
 fun RackCanvasView(
@@ -125,19 +135,18 @@ fun RackCanvasView(
     onOpenAddModuleForRow: (Int) -> Unit,
     onViewportLayoutChanged: (Boolean, Float) -> Unit = { _, _ -> }
 ) {
-    var zoom by remember { mutableFloatStateOf(0.92f) }
-    var panOffset by remember { mutableStateOf(Offset(24f, 20f)) }
+    var currentRowIdx by remember { mutableIntStateOf(0) }
+    var currentColIdx by remember { mutableIntStateOf(0) }
     var showColorPicker by remember { mutableStateOf(false) }
 
     var rackRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    var rackContentSize by remember { mutableStateOf(IntSize.Zero) }
     val jackPositions = remember { mutableStateMapOf<Pair<String, String>, Offset>() }
-    val jackRefs = remember { mutableStateMapOf<Pair<String, String>, PortRef>() }
+    val railTopY = remember { mutableStateMapOf<Int, Float>() }
+    val moduleLeftX = remember { mutableStateMapOf<String, Float>() }
 
-    var dragSource by remember { mutableStateOf<PortRef?>(null) }
-    var dragCurrentPos by remember { mutableStateOf<Offset?>(null) }
-    var dragHoveredTarget by remember { mutableStateOf<PortRef?>(null) }
+    var pendingPatchPort by remember { mutableStateOf<PortRef?>(null) }
+
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val isPortrait = if (viewportSize.width > 0 && viewportSize.height > 0) {
@@ -147,91 +156,15 @@ fun RackCanvasView(
     }
     val portraitMaxRowDp = if (viewportSize.width > 0) {
         val vpWidthDp = with(density) { viewportSize.width.toDp().value }
-        ((vpWidthDp - 48f) / zoom.coerceAtLeast(0.45f)).coerceAtLeast(180f)
+        (vpWidthDp - 36f).coerceAtLeast(180f)
     } else {
         360f
     }
     LaunchedEffect(isPortrait, portraitMaxRowDp) {
         onViewportLayoutChanged(isPortrait, portraitMaxRowDp)
     }
+
     val textMeasurer = rememberTextMeasurer()
-
-    fun findHoveredTarget(src: PortRef, pos: Offset): PortRef? {
-        var bestRef: PortRef? = null
-        var bestDist = 48f
-        for ((key, jPos) in jackPositions) {
-            val cand = jackRefs[key] ?: continue
-            if (cand.direction == src.direction) continue
-            if (cand.moduleId == src.moduleId && cand.portId == src.portId) continue
-            val d = hypot(jPos.x - pos.x, jPos.y - pos.y)
-            if (d < bestDist) {
-                bestDist = d
-                bestRef = cand
-            }
-        }
-        return bestRef
-    }
-
-    fun clampPan(raw: Offset): Offset {
-        val minX = min(-3600f, viewportSize.width - rackContentSize.width * zoom - 64f)
-        val minY = min(-1600f, viewportSize.height - rackContentSize.height * zoom - 64f)
-        return Offset(
-            x = raw.x.coerceIn(minX, 360f),
-            y = raw.y.coerceIn(minY, 260f)
-        )
-    }
-
-    LaunchedEffect(dragSource) {
-        if (dragSource == null) return@LaunchedEffect
-        val edgeMarginPx = with(density) { 64.dp.toPx() }
-        val maxSpeedPxPerSec = with(density) { 780.dp.toPx() }
-        var lastFrameNs = 0L
-        while (dragSource != null) {
-            withFrameNanos { frameNs ->
-                if (lastFrameNs == 0L) {
-                    lastFrameNs = frameNs
-                    return@withFrameNanos
-                }
-                val dt = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                lastFrameNs = frameNs
-                val cur = dragCurrentPos ?: return@withFrameNanos
-                val src = dragSource ?: return@withFrameNanos
-                if (viewportSize.width <= 0 || viewportSize.height <= 0) return@withFrameNanos
-
-                val screenX = panOffset.x + cur.x * zoom
-                val screenY = panOffset.y + cur.y * zoom
-
-                var vx = 0f
-                var vy = 0f
-                if (screenX < edgeMarginPx) {
-                    val t = ((edgeMarginPx - screenX) / edgeMarginPx).coerceIn(0f, 1f)
-                    vx = maxSpeedPxPerSec * t
-                } else if (screenX > viewportSize.width - edgeMarginPx) {
-                    val t = ((screenX - (viewportSize.width - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
-                    vx = -maxSpeedPxPerSec * t
-                }
-                if (screenY < edgeMarginPx) {
-                    val t = ((edgeMarginPx - screenY) / edgeMarginPx).coerceIn(0f, 1f)
-                    vy = maxSpeedPxPerSec * t
-                } else if (screenY > viewportSize.height - edgeMarginPx) {
-                    val t = ((screenY - (viewportSize.height - edgeMarginPx)) / edgeMarginPx).coerceIn(0f, 1f)
-                    vy = -maxSpeedPxPerSec * t
-                }
-
-                if (vx != 0f || vy != 0f) {
-                    val nextPan = clampPan(Offset(panOffset.x + vx * dt, panOffset.y + vy * dt))
-                    val appliedDx = nextPan.x - panOffset.x
-                    val appliedDy = nextPan.y - panOffset.y
-                    if (appliedDx != 0f || appliedDy != 0f) {
-                        panOffset = nextPan
-                        val nextDragPos = cur + Offset(-appliedDx / zoom, -appliedDy / zoom)
-                        dragCurrentPos = nextDragPos
-                        dragHoveredTarget = findHoveredTarget(src, nextDragPos)
-                    }
-                }
-            }
-        }
-    }
     val voiceBadgeLayouts: Map<Int, TextLayoutResult> = remember(textMeasurer) {
         (2..8).associateWith { ch ->
             textMeasurer.measure(
@@ -245,6 +178,84 @@ fun RackCanvasView(
             )
         }
     }
+
+    // Build structured display rails (wrapping rows in portrait mode)
+    val displayRails: List<DisplayRail> = remember(patch.modules, patch.rowCount, isPortrait, portraitMaxRowDp) {
+        val rails = ArrayList<DisplayRail>()
+        for (rowIdx in 0 until patch.rowCount) {
+            val rowModules = patch.modules.filter { it.row == rowIdx }.sortedBy { it.slotIndex }
+            val subRows: List<List<ModuleInstance>> = if (!isPortrait || rowModules.isEmpty()) {
+                listOf(rowModules)
+            } else {
+                val chunks = ArrayList<List<ModuleInstance>>()
+                var current = ArrayList<ModuleInstance>()
+                var usedDp = 0f
+                for (mod in rowModules) {
+                    val modW = (mod.type.hpWidth * 13.5f).coerceAtLeast(156f)
+                    val needed = if (current.isEmpty()) modW else (usedDp + 6f + modW)
+                    if (current.isNotEmpty() && needed > portraitMaxRowDp) {
+                        chunks.add(current)
+                        current = ArrayList()
+                        usedDp = 0f
+                    }
+                    current.add(mod)
+                    usedDp = if (current.size == 1) modW else (usedDp + 6f + modW)
+                }
+                if (current.isNotEmpty()) chunks.add(current)
+                chunks
+            }
+
+            for ((subIdx, subMods) in subRows.withIndex()) {
+                val isLastSubRow = subIdx == subRows.lastIndex
+                val subModsWidth = subMods.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 }.toFloat()
+                val showAddOnThisRail = isLastSubRow && (!isPortrait || subMods.isEmpty() || (subModsWidth + 76f <= portraitMaxRowDp))
+                val railW = subModsWidth + (if (showAddOnThisRail) 76f else 0f) + 16f
+                rails.add(
+                    DisplayRail(
+                        logicalRowIdx = rowIdx,
+                        modules = subMods,
+                        showAddOnRail = showAddOnThisRail,
+                        showAddBelow = isLastSubRow && !showAddOnThisRail,
+                        railWidthDp = railW
+                    )
+                )
+            }
+        }
+        rails
+    }
+
+    val safeRowIdx = currentRowIdx.coerceIn(0, (displayRails.size - 1).coerceAtLeast(0))
+    val activeRail = displayRails.getOrNull(safeRowIdx)
+    val maxColInActiveRow = ((activeRail?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+    val safeColIdx = currentColIdx.coerceIn(0, maxColInActiveRow)
+    if (safeRowIdx != currentRowIdx) currentRowIdx = safeRowIdx
+    if (safeColIdx != currentColIdx) currentColIdx = safeColIdx
+
+    val padPx = with(density) { 12.dp.toPx() }
+    val activeModId = activeRail?.modules?.getOrNull(safeColIdx)?.id
+    val targetX = if (safeColIdx == 0) {
+        0f
+    } else {
+        val modX = activeModId?.let { moduleLeftX[it] } ?: 0f
+        (-(modX - padPx)).coerceAtMost(0f)
+    }
+    val targetY = if (safeRowIdx == 0) {
+        0f
+    } else {
+        val ry = railTopY[safeRowIdx] ?: 0f
+        (-(ry - padPx)).coerceAtMost(0f)
+    }
+
+    val animX by animateFloatAsState(
+        targetValue = targetX,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "rackStepX"
+    )
+    val animY by animateFloatAsState(
+        targetValue = targetY,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "rackStepY"
+    )
 
     // Trace active upstream & downstream signal path around selected module
     val (tracedModules, tracedCables) = remember(highlightSignalPath, selectedModuleId, patch.cables) {
@@ -281,87 +292,116 @@ fun RackCanvasView(
         }
     }
 
+    val swipeThresholdPx = with(density) { 36.dp.toPx() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(CowRackColors.BgChassis)
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoomChange, _ ->
-                    val newZoom = (zoom * zoomChange).coerceIn(0.45f, 1.55f)
-                    zoom = newZoom
-                    panOffset = clampPan(Offset(panOffset.x + pan.x, panOffset.y + pan.y))
-                }
+            .pointerInput(displayRails.size, maxColInActiveRow) {
+                var accX = 0f
+                var accY = 0f
+                var stepped = false
+                detectDragGestures(
+                    onDragStart = {
+                        accX = 0f
+                        accY = 0f
+                        stepped = false
+                    },
+                    onDragEnd = {
+                        accX = 0f
+                        accY = 0f
+                        stepped = false
+                    },
+                    onDragCancel = {
+                        accX = 0f
+                        accY = 0f
+                        stepped = false
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        if (stepped) return@detectDragGestures
+                        accX += dragAmount.x
+                        accY += dragAmount.y
+                        if (hypot(accX, accY) >= swipeThresholdPx) {
+                            stepped = true
+                            if (abs(accY) > abs(accX)) {
+                                // Trackpad vertical step: swipe down -> next row down, swipe up -> previous row up
+                                val nextRow = if (accY > 0f) {
+                                    (currentRowIdx + 1).coerceAtMost((displayRails.size - 1).coerceAtLeast(0))
+                                } else {
+                                    (currentRowIdx - 1).coerceAtLeast(0)
+                                }
+                                currentRowIdx = nextRow
+                                val nextMaxCol = ((displayRails.getOrNull(nextRow)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                                currentColIdx = currentColIdx.coerceIn(0, nextMaxCol)
+                            } else {
+                                // Trackpad horizontal step: swipe right -> next column, swipe left -> previous column
+                                currentColIdx = if (accX > 0f) {
+                                    (currentColIdx + 1).coerceAtMost(maxColInActiveRow)
+                                } else {
+                                    (currentColIdx - 1).coerceAtLeast(0)
+                                }
+                            }
+                        }
+                    }
+                )
             }
     ) {
-        // Transformed Rack Case Surface (Modules + Overlaid Patch Cables in exact same coordinate space!)
+        // Structured Rack Case Surface stepped by (Row, Col)
         Box(
             modifier = Modifier
                 .wrapContentSize(unbounded = true, align = Alignment.TopStart)
                 .graphicsLayer(
-                    translationX = panOffset.x,
-                    translationY = panOffset.y,
-                    scaleX = zoom,
-                    scaleY = zoom,
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    translationX = animX,
+                    translationY = animY
                 )
                 .onGloballyPositioned { coords ->
                     rackRootCoords = coords
-                    rackContentSize = coords.size
                 }
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(12.dp)
             ) {
-                for (rowIdx in 0 until patch.rowCount) {
-                    val rowModules = remember(patch.modules, rowIdx) {
-                        patch.modules.filter { it.row == rowIdx }.sortedBy { it.slotIndex }
-                    }
-                    val subRows: List<List<ModuleInstance>> = remember(rowModules, isPortrait, portraitMaxRowDp) {
-                        if (!isPortrait || rowModules.isEmpty()) {
-                            listOf(rowModules)
-                        } else {
-                            val chunks = ArrayList<List<ModuleInstance>>()
-                            var current = ArrayList<ModuleInstance>()
-                            var usedDp = 0f
-                            for (mod in rowModules) {
-                                val modW = (mod.type.hpWidth * 13.5f).coerceAtLeast(156f)
-                                val needed = if (current.isEmpty()) modW else (usedDp + 6f + modW)
-                                if (current.isNotEmpty() && needed > portraitMaxRowDp) {
-                                    chunks.add(current)
-                                    current = ArrayList()
-                                    usedDp = 0f
+                for ((railIdx, rail) in displayRails.withIndex()) {
+                    Column(
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                val root = rackRootCoords
+                                if (root != null && root.isAttached && coords.isAttached) {
+                                    val rel = runCatching { root.localPositionOf(coords, Offset.Zero) }.getOrNull()
+                                    if (rel != null && rel.y.isFinite() && railTopY[railIdx] != rel.y) {
+                                        railTopY[railIdx] = rel.y
+                                    }
                                 }
-                                current.add(mod)
-                                usedDp = if (current.size == 1) modW else (usedDp + 6f + modW)
                             }
-                            if (current.isNotEmpty()) chunks.add(current)
-                            chunks
-                        }
-                    }
-
-                    for ((subIdx, subMods) in subRows.withIndex()) {
-                        val isLastSubRow = subIdx == subRows.lastIndex
-                        val subModsWidth = subMods.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 }
-                        val showAddOnThisRail = isLastSubRow && (!isPortrait || subMods.isEmpty() || (subModsWidth + 76.0 <= portraitMaxRowDp))
-                        val rowWidthDp = (subModsWidth + (if (showAddOnThisRail) 76.0 else 0.0) + 16.0).dp
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0A0C10))
-                                .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0A0C10))
+                            .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
+                    ) {
+                        EuroRail(modifier = Modifier.width(rail.railWidthDp.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
-                            EuroRail(modifier = Modifier.width(rowWidthDp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.Top,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                for (mod in subMods) {
-                                    val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
-                                    val isOutMod = mod.type == com.cowrack.model.ModuleType.OUT
+                            for (mod in rail.modules) {
+                                val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
+                                val isOutMod = mod.type == ModuleType.OUT
+                                Box(
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        val root = rackRootCoords
+                                        if (root != null && root.isAttached && coords.isAttached) {
+                                            val rel = runCatching { root.localPositionOf(coords, Offset.Zero) }.getOrNull()
+                                            if (rel != null && rel.x.isFinite() && moduleLeftX[mod.id] != rel.x) {
+                                                moduleLeftX[mod.id] = rel.x
+                                            }
+                                        }
+                                    }
+                                ) {
                                     EurorackModuleCard(
                                         module = mod,
                                         telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
@@ -374,7 +414,7 @@ fun RackCanvasView(
                                         midiLearnTarget = midiLearnTarget,
                                         midiLog = midiLog,
                                         mappedCcSlots = mappedCcSlots,
-                                        dragSourcePort = dragSource,
+                                        dragSourcePort = pendingPatchPort,
                                         isSelected = selectedModuleId == mod.id,
                                         groupSelectMode = groupSelectMode,
                                         isGroupSelected = mod.id in groupSelectedIds,
@@ -406,82 +446,79 @@ fun RackCanvasView(
                                                     if (jackPositions[key] != rel) {
                                                         jackPositions[key] = rel
                                                     }
-                                                    if (jackRefs[key] != ref) {
-                                                        jackRefs[key] = ref
-                                                    }
                                                 }
                                             }
                                         },
-                                        onTapJack = { ref -> onDisconnectPort(ref) },
-                                        onJackDragStart = { ref, _ ->
-                                            val start = jackPositions[ref.moduleId to ref.portId]
-                                            if (start != null) {
-                                                dragSource = ref
-                                                dragCurrentPos = start
-                                                dragHoveredTarget = null
+                                        onTapJack = { ref ->
+                                            val pending = pendingPatchPort
+                                            when {
+                                                pending == null -> {
+                                                    pendingPatchPort = ref
+                                                }
+                                                pending.moduleId == ref.moduleId && pending.portId == ref.portId -> {
+                                                    val hasCable = patch.cables.any {
+                                                        (it.fromModuleId == ref.moduleId && it.fromPortId == ref.portId) ||
+                                                            (it.toModuleId == ref.moduleId && it.toPortId == ref.portId)
+                                                    }
+                                                    if (hasCable) onDisconnectPort(ref)
+                                                    pendingPatchPort = null
+                                                }
+                                                pending.direction != ref.direction -> {
+                                                    onConnectPorts(pending, ref)
+                                                    pendingPatchPort = null
+                                                }
+                                                else -> {
+                                                    pendingPatchPort = ref
+                                                }
                                             }
                                         },
-                                        onJackDragDelta = { delta ->
-                                            val cur = dragCurrentPos ?: return@EurorackModuleCard
-                                            val next = cur + delta
-                                            dragCurrentPos = next
-                                            val src = dragSource
-                                            if (src != null) {
-                                                dragHoveredTarget = findHoveredTarget(src, next)
+                                        onLongPressJack = { ref ->
+                                            onDisconnectPort(ref)
+                                            if (pendingPatchPort?.moduleId == ref.moduleId && pendingPatchPort?.portId == ref.portId) {
+                                                pendingPatchPort = null
                                             }
-                                        },
-                                        onJackDragEnd = {
-                                            val src = dragSource
-                                            val tgt = dragHoveredTarget
-                                            if (src != null && tgt != null) {
-                                                onConnectPorts(src, tgt)
-                                            }
-                                            dragSource = null
-                                            dragCurrentPos = null
-                                            dragHoveredTarget = null
                                         }
                                     )
                                 }
+                            }
 
-                                if (showAddOnThisRail) {
-                                    // End-of-row Add Module Slot
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .width(76.dp)
-                                            .height(372.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF10131A))
-                                            .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
-                                            .clickable { onOpenAddModuleForRow(rowIdx) }
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(22.dp))
-                                            Spacer(Modifier.height(4.dp))
-                                            Text("ADD\nROW ${rowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                        }
+                            if (rail.showAddOnRail) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .width(76.dp)
+                                        .height(372.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF10131A))
+                                        .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
+                                        .clickable { onOpenAddModuleForRow(rail.logicalRowIdx) }
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("ADD\nROW ${rail.logicalRowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
-                            EuroRail(modifier = Modifier.width(rowWidthDp))
                         }
+                        EuroRail(modifier = Modifier.width(rail.railWidthDp.dp))
+                    }
 
-                        if (isLastSubRow && !showAddOnThisRail) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .width(120.dp)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF10131A))
-                                    .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
-                                    .clickable { onOpenAddModuleForRow(rowIdx) }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("ADD ROW ${rowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                                }
+                    if (rail.showAddBelow) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .width(120.dp)
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF10131A))
+                                .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
+                                .clickable { onOpenAddModuleForRow(rail.logicalRowIdx) }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Add, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("ADD ROW ${rail.logicalRowIdx + 1}", color = CowRackColors.TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -490,8 +527,7 @@ fun RackCanvasView(
 
             // Catenary Patch Cable Overlay Canvas (drawn directly over modules in rack space!)
             Canvas(modifier = Modifier.matchParentSize()) {
-                val effOpacity = if (dragSource != null) max(cableOpacity, 0.45f) else cableOpacity
-                if (effOpacity > 0.01f) {
+                if (cableOpacity > 0.01f) {
                     for (cable in patch.cables) {
                         val p1 = jackPositions[cable.fromModuleId to cable.fromPortId] ?: continue
                         val p2 = jackPositions[cable.toModuleId to cable.toPortId] ?: continue
@@ -499,22 +535,70 @@ fun RackCanvasView(
                         val rawRms = telemetry.cableRms[cable.id] ?: 0f
                         val rms = if (rawRms.isFinite()) rawRms.coerceIn(0f, 1f) else 0f
                         val dimmed = highlightSignalPath && selectedModuleId != null && cable.id !in tracedCables
-                        val cableAlpha = if (dimmed) effOpacity * 0.15f else effOpacity
+                        val cableAlpha = if (dimmed) cableOpacity * 0.15f else cableOpacity
                         val channels = telemetry.cableChannels[cable.id] ?: 1
                         drawCatenaryCable(p1, p2, baseColor, cableAlpha, rms, channels, voiceBadgeLayouts)
                     }
                 }
 
-                // Active drag preview cable
-                val src = dragSource
-                val cur = dragCurrentPos
-                if (src != null && cur != null) {
-                    val pStart = jackPositions[src.moduleId to src.portId] ?: cur
-                    val pEnd = dragHoveredTarget?.let { jackPositions[it.moduleId to it.portId] } ?: cur
-                    val snapColor = if (dragHoveredTarget != null) CowRackColors.Turquoise else CowRackColors.Amber
-                    drawCatenaryCable(pStart, pEnd, snapColor, 0.96f, 0.8f, 1, voiceBadgeLayouts)
-                    drawCircle(snapColor, 9f, pEnd)
+                // Highlight ring on pending tap-to-patch source jack
+                pendingPatchPort?.let { src ->
+                    jackPositions[src.moduleId to src.portId]?.let { p ->
+                        drawCircle(CowRackColors.Amber, 16f, p, style = Stroke(width = 3f))
+                    }
                 }
+            }
+        }
+
+        // Active Tap-to-Patch Banner (top-center when a jack is selected)
+        pendingPatchPort?.let { src ->
+            val mod = patch.modules.firstOrNull { it.id == src.moduleId }
+            val portLabel = mod?.type?.portById(src.portId)?.label ?: src.portId
+            val targetDir = if (src.direction == PortDirection.OUTPUT) "INPUT" else "OUTPUT"
+            val hasCable = patch.cables.any {
+                (it.fromModuleId == src.moduleId && it.fromPortId == src.portId) ||
+                    (it.toModuleId == src.moduleId && it.toPortId == src.portId)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CowRackColors.BgPanel.copy(alpha = 0.96f))
+                    .border(1.2.dp, CowRackColors.Turquoise, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "PATCH: ${mod?.type?.code ?: ""} $portLabel -> Tap $targetDir",
+                    color = CowRackColors.Turquoise,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                if (hasCable) {
+                    Text(
+                        text = "UNPLUG",
+                        color = CowRackColors.Rose,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CowRackColors.Rose.copy(alpha = 0.16f))
+                            .clickable {
+                                onDisconnectPort(src)
+                                pendingPatchPort = null
+                            }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel Patch",
+                    tint = CowRackColors.TextSecondary,
+                    modifier = Modifier.size(16.dp).clickable { pendingPatchPort = null }
+                )
             }
         }
 
@@ -563,7 +647,7 @@ fun RackCanvasView(
             }
         }
 
-        // Cable Color Swatch Picker Popover + Floating Controls (bottom-right)
+        // Cable Color Swatch Picker Popover + Trackpad Row/Col HUD (bottom-right)
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -618,35 +702,61 @@ fun RackCanvasView(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(CowRackColors.BgPanel.copy(alpha = 0.92f))
                     .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.ZoomOut,
-                    contentDescription = "Zoom Out",
-                    tint = CowRackColors.TextSecondary,
-                    modifier = Modifier.size(17.dp).clickable { zoom = (zoom - 0.15f).coerceIn(0.45f, 1.55f) }
-                )
-                val zoomPct = if (zoom.isFinite()) (zoom * 100f).roundToInt() else 92
-                Text(
-                    text = "${zoomPct}%",
-                    color = CowRackColors.TextPrimary,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.clickable {
-                        zoom = 0.92f
-                        panOffset = Offset(24f, 20f)
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Prev Column",
+                    tint = if (safeColIdx > 0) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp).clickable(enabled = safeColIdx > 0) {
+                        currentColIdx = (safeColIdx - 1).coerceAtLeast(0)
                     }
                 )
                 Icon(
-                    imageVector = Icons.Default.ZoomIn,
-                    contentDescription = "Zoom In",
-                    tint = CowRackColors.TextSecondary,
-                    modifier = Modifier.size(17.dp).clickable { zoom = (zoom + 0.15f).coerceIn(0.45f, 1.55f) }
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Prev Row",
+                    tint = if (safeRowIdx > 0) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx > 0) {
+                        val nextR = (safeRowIdx - 1).coerceAtLeast(0)
+                        currentRowIdx = nextR
+                        val nextMaxC = ((displayRails.getOrNull(nextR)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                        currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
+                    }
+                )
+                Text(
+                    text = "R${safeRowIdx + 1}/${displayRails.size.coerceAtLeast(1)}·C${safeColIdx + 1}/${maxColInActiveRow + 1}",
+                    color = CowRackColors.TextPrimary,
+                    fontSize = 9.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        currentRowIdx = 0
+                        currentColIdx = 0
+                    }
+                )
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Next Row",
+                    tint = if (safeRowIdx < displayRails.lastIndex) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx < displayRails.lastIndex) {
+                        val nextR = (safeRowIdx + 1).coerceAtMost(displayRails.lastIndex)
+                        currentRowIdx = nextR
+                        val nextMaxC = ((displayRails.getOrNull(nextR)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                        currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
+                    }
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next Column",
+                    tint = if (safeColIdx < maxColInActiveRow) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp).clickable(enabled = safeColIdx < maxColInActiveRow) {
+                        currentColIdx = (safeColIdx + 1).coerceAtMost(maxColInActiveRow)
+                    }
                 )
                 Spacer(Modifier.width(2.dp))
                 // TRACE Signal Chain Toggle
