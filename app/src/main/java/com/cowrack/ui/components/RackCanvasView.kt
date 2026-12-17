@@ -35,12 +35,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +99,7 @@ private data class DisplayRail(
 @Composable
 fun RackCanvasView(
     patch: RackPatch,
-    telemetry: EngineTelemetry,
+    telemetryFlow: StateFlow<EngineTelemetry>,
     selectedModuleId: String?,
     cableOpacity: Float,
     groupSelectMode: Boolean = false,
@@ -137,6 +139,7 @@ fun RackCanvasView(
     onOpenAddModuleForRow: (Int) -> Unit,
     onViewportLayoutChanged: (Boolean, Float) -> Unit = { _, _ -> }
 ) {
+    val telemetryState = telemetryFlow.collectAsState()
     var currentRowIdx by remember { mutableIntStateOf(0) }
     var currentColIdx by remember { mutableIntStateOf(0) }
     var showColorPicker by remember { mutableStateOf(false) }
@@ -322,8 +325,8 @@ fun RackCanvasView(
                         if (hypot(accX, accY) >= swipeThresholdPx) {
                             stepped = true
                             if (abs(accY) > abs(accX)) {
-                                // Trackpad vertical step: swipe down -> next row down, swipe up -> previous row up
-                                val nextRow = if (accY > 0f) {
+                                // Natural vertical step: swipe up -> next row down (rack slides up), swipe down -> previous row up
+                                val nextRow = if (accY < 0f) {
                                     (currentRowIdx + 1).coerceAtMost((displayRails.size - 1).coerceAtLeast(0))
                                 } else {
                                     (currentRowIdx - 1).coerceAtLeast(0)
@@ -431,12 +434,8 @@ fun RackCanvasView(
                                 ) {
                                     EurorackModuleCard(
                                         module = mod,
-                                        telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
-                                        dspCpuLoad = if (isOutMod) telemetry.dspCpuLoad else 0f,
-                                        vuLeft = if (isOutMod) telemetry.vuLeft else 0f,
-                                        vuRight = if (isOutMod) telemetry.vuRight else 0f,
+                                        telemetryState = telemetryState,
                                         cables = patch.cables,
-                                        cableRms = telemetry.cableRms,
                                         ccBindings = patch.ccBindings,
                                         midiLearnTarget = midiLearnTarget,
                                         midiLog = midiLog,
@@ -562,18 +561,20 @@ fun RackCanvasView(
             }
 
             // Catenary Patch Cable Overlay Canvas (drawn directly over modules in rack space!)
+            val reusableCablePath = remember { Path() }
             Canvas(modifier = Modifier.matchParentSize()) {
                 if (cableOpacity > 0.01f) {
+                    val tele = telemetryState.value
                     for (cable in patch.cables) {
                         val p1 = jackPositions[cable.fromModuleId to cable.fromPortId] ?: continue
                         val p2 = jackPositions[cable.toModuleId to cable.toPortId] ?: continue
                         val baseColor = CablePalette.colorAt(cable.colorIndex)
-                        val rawRms = telemetry.cableRms[cable.id] ?: 0f
+                        val rawRms = tele.cableRms[cable.id] ?: 0f
                         val rms = if (rawRms.isFinite()) rawRms.coerceIn(0f, 1f) else 0f
                         val dimmed = highlightSignalPath && selectedModuleId != null && cable.id !in tracedCables
                         val cableAlpha = if (dimmed) cableOpacity * 0.15f else cableOpacity
-                        val channels = telemetry.cableChannels[cable.id] ?: 1
-                        drawCatenaryCable(p1, p2, baseColor, cableAlpha, rms, channels, voiceBadgeLayouts)
+                        val channels = tele.cableChannels[cable.id] ?: 1
+                        drawCatenaryCable(p1, p2, baseColor, cableAlpha, rms, channels, voiceBadgeLayouts, reusableCablePath)
                     }
                 }
 
@@ -885,17 +886,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
     alpha: Float,
     signalGlow: Float,
     channels: Int,
-    voiceLayouts: Map<Int, TextLayoutResult>
+    voiceLayouts: Map<Int, TextLayoutResult>,
+    path: Path
 ) {
     val dist = hypot(p2.x - p1.x, p2.y - p1.y)
     val sag = (38f + dist * 0.22f).coerceAtMost(185f)
     val ctrl1 = Offset(p1.x + (p2.x - p1.x) * 0.25f, maxOf(p1.y, p2.y) * 0.25f + p1.y * 0.75f + sag)
     val ctrl2 = Offset(p1.x + (p2.x - p1.x) * 0.75f, maxOf(p1.y, p2.y) * 0.25f + p2.y * 0.75f + sag)
 
-    val path = Path().apply {
-        moveTo(p1.x, p1.y)
-        cubicTo(ctrl1.x, ctrl1.y, ctrl2.x, ctrl2.y, p2.x, p2.y)
-    }
+    path.reset()
+    path.moveTo(p1.x, p1.y)
+    path.cubicTo(ctrl1.x, ctrl1.y, ctrl2.x, ctrl2.y, p2.x, p2.y)
 
     if (channels > 1) {
         val strands = min(channels, 4)
@@ -906,12 +907,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
         val midOffset = (strands - 1) * 0.5f
         for (s in 0 until strands) {
             val dOff = (s - midOffset) * 2.3f
-            val sp = Path().apply {
-                moveTo(p1.x, p1.y + dOff * 0.45f)
-                cubicTo(ctrl1.x, ctrl1.y + dOff, ctrl2.x, ctrl2.y + dOff, p2.x, p2.y + dOff * 0.45f)
-            }
+            path.reset()
+            path.moveTo(p1.x, p1.y + dOff * 0.45f)
+            path.cubicTo(ctrl1.x, ctrl1.y + dOff, ctrl2.x, ctrl2.y + dOff, p2.x, p2.y + dOff * 0.45f)
             val strandColor = if (s % 2 == 0) color else color.copy(alpha = 0.85f)
-            drawPath(sp, strandColor.copy(alpha = alpha), style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+            drawPath(path, strandColor.copy(alpha = alpha), style = Stroke(width = 2.6f, cap = StrokeCap.Round))
         }
     } else {
         drawPath(path, Color.Black.copy(alpha = 0.42f * alpha), style = Stroke(width = 7.5f, cap = StrokeCap.Round))

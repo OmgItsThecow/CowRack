@@ -53,6 +53,11 @@ import com.cowrack.R
 import com.cowrack.ui.theme.CowRackColors
 import kotlin.math.roundToInt
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.cowrack.dsp.EngineTelemetry
+import kotlinx.coroutines.flow.StateFlow
+
 @Composable
 fun TopStudioBar(
     patchName: String,
@@ -60,10 +65,7 @@ fun TopStudioBar(
     isMuted: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
-    dspCpuLoad: Float,
-    vuLeft: Float,
-    vuRight: Float,
-    audioBackendInfo: String = "AudioTrack 48kHz",
+    telemetryFlow: StateFlow<EngineTelemetry>,
     connectedMidiCount: Int,
     showQuickDock: Boolean,
     showPerformanceBar: Boolean = false,
@@ -244,39 +246,48 @@ fun TopStudioBar(
 
         TopChip("PANIC", CowRackColors.Rose, Icons.Default.WarningAmber) { onPanic() }
 
-        // Mini Master VU + DSP % + Native Audio Backend Latency Readout
-        Column(
-            horizontalAlignment = Alignment.End,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(CowRackColors.BgOled)
-                .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 3.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = audioBackendInfo,
-                    color = CowRackColors.TextSecondary,
-                    fontSize = 7.5.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-                val cpuPct = if (dspCpuLoad.isFinite()) (dspCpuLoad * 100f).roundToInt().coerceIn(0, 999) else 0
-                Text(
-                    text = "DSP ${cpuPct}%",
-                    color = if (dspCpuLoad.isFinite() && dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
-                    fontSize = 8.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                MiniLevelStrip(vuLeft)
-                MiniLevelStrip(vuRight)
-            }
-        }
+        StudioTelemetryPill(telemetryFlow)
 
         IconSquareButton(Icons.AutoMirrored.Filled.HelpOutline, enabled = true, tint = CowRackColors.TextSecondary) { onOpenHelp() }
         IconSquareButton(Icons.Default.SystemUpdate, enabled = true, tint = CowRackColors.TextSecondary) { onCheckUpdates() }
+    }
+}
+
+@Composable
+private fun StudioTelemetryPill(telemetryFlow: StateFlow<EngineTelemetry>) {
+    val telemetry by telemetryFlow.collectAsState()
+    val dspCpuLoad = telemetry.dspCpuLoad
+    val vuLeft = telemetry.vuLeft
+    val vuRight = telemetry.vuRight
+    val audioBackendInfo = telemetry.audioBackendInfo
+    Column(
+        horizontalAlignment = Alignment.End,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(CowRackColors.BgOled)
+            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = audioBackendInfo,
+                color = CowRackColors.TextSecondary,
+                fontSize = 7.5.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            val cpuPct = if (dspCpuLoad.isFinite()) (dspCpuLoad * 100f).roundToInt().coerceIn(0, 999) else 0
+            Text(
+                text = "DSP ${cpuPct}%",
+                color = if (dspCpuLoad.isFinite() && dspCpuLoad > 0.75f) CowRackColors.Rose else CowRackColors.Turquoise,
+                fontSize = 8.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            MiniLevelStrip(vuLeft)
+            MiniLevelStrip(vuRight)
+        }
     }
 }
 

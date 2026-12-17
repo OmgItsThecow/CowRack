@@ -153,7 +153,9 @@ class CompiledRackGraph(
                 for (c in 0 until dstCh) {
                     val srcBuf = srcPoly[if (srcCh == 1) 0 else c]
                     val dstBuf = dstPoly[c]
-                    NativeAudioBridge.mixAddBlock(dstBuf, srcBuf, 1f, DspMath.BLOCK_SIZE)
+                    for (i in 0 until DspMath.BLOCK_SIZE) {
+                        dstBuf[i] += srcBuf[i]
+                    }
                 }
             }
             try {
@@ -520,7 +522,7 @@ class ModularAudioEngine(
                 NativeAudioBridge.writeStereoBlock(sumL, sumR, DspMath.BLOCK_SIZE)
 
                 telemetryTick++
-                if (telemetryTick >= 24 && graph != null) {
+                if (telemetryTick >= 32 && graph != null) {
                     telemetryTick = 0
                     backendRefreshTick++
                     if (backendRefreshTick >= 15) {
@@ -609,7 +611,7 @@ class ModularAudioEngine(
                 activeTrack.write(pcmOut, 0, pcmOut.size)
 
                 telemetryTick++
-                if (telemetryTick >= 24 && graph != null) { // ~15.6 Hz UI telemetry update
+                if (telemetryTick >= 32 && graph != null) { // ~15.6 Hz UI telemetry update
                     telemetryTick = 0
                     runCatching {
                         publishTelemetry(graph, cpuEma, oboeActive = false, backendInfo = "AudioTrack 48kHz")

@@ -143,7 +143,6 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val state by vm.uiState.collectAsState()
-    val telemetry by vm.telemetry.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var lastCrashReport by remember {
@@ -249,10 +248,7 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                 isMuted = state.isMuted,
                 canUndo = state.canUndo,
                 canRedo = state.canRedo,
-                dspCpuLoad = telemetry.dspCpuLoad,
-                vuLeft = telemetry.vuLeft,
-                vuRight = telemetry.vuRight,
-                audioBackendInfo = telemetry.audioBackendInfo,
+                telemetryFlow = vm.telemetry,
                 connectedMidiCount = state.connectedMidiDevices.size,
                 showQuickDock = state.showQuickDock,
                 showPerformanceBar = state.showPerformanceBar,
@@ -330,7 +326,7 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 RackCanvasView(
                     patch = state.patch,
-                    telemetry = telemetry,
+                    telemetryFlow = vm.telemetry,
                     selectedModuleId = state.selectedModuleId,
                     cableOpacity = state.cableOpacity,
                     groupSelectMode = state.groupSelectMode,
@@ -420,13 +416,14 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     state.focusedModuleId?.let { fId ->
         val mod = state.patch.modules.firstOrNull { it.id == fId }
         if (mod != null) {
+            val focusTelemetry by vm.telemetry.collectAsState()
             val boundParams = state.patch.ccBindings.filter { it.moduleId == mod.id }.map { it.paramId }.toSet()
             ModuleFocusSheet(
                 module = mod,
                 allModules = state.patch.modules,
                 cables = state.patch.cables,
-                cableChannels = telemetry.cableChannels,
-                telemetry = telemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
+                cableChannels = focusTelemetry.cableChannels,
+                telemetry = focusTelemetry.moduleTelemetry[mod.id] ?: ModuleTelemetry(),
                 midiLearnTarget = state.midiLearnTarget,
                 ccBoundParamIds = boundParams,
                 highlightSignalPath = state.highlightSignalPath,

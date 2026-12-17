@@ -40,6 +40,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cowrack.dsp.DtmfDsp
+import com.cowrack.dsp.EngineTelemetry
 import com.cowrack.dsp.EuclidDsp
 import com.cowrack.dsp.FormantSpeechSynth
 import com.cowrack.dsp.ModuleTelemetry
@@ -88,12 +91,8 @@ import kotlin.math.sin
 @Composable
 fun EurorackModuleCard(
     module: ModuleInstance,
-    telemetry: ModuleTelemetry,
-    dspCpuLoad: Float,
-    vuLeft: Float,
-    vuRight: Float,
+    telemetryState: State<EngineTelemetry>,
     cables: List<PatchCable>,
-    cableRms: Map<String, Float>,
     ccBindings: List<MidiCcBinding>,
     midiLearnTarget: Pair<String, String>?,
     midiLog: List<MidiMessageLogEntry>,
@@ -211,7 +210,7 @@ fun EurorackModuleCard(
                 )
                 Spacer(Modifier.width(3.dp))
             }
-            EuroLedDot(active = telemetry.ledLevel.isFinite() && telemetry.ledLevel > 0.05f, color = accent, size = 6.dp)
+            ModuleHeaderLed(moduleId = module.id, telemetryState = telemetryState, color = accent)
             Spacer(Modifier.width(3.dp))
             Box {
                 Icon(
@@ -276,10 +275,7 @@ fun EurorackModuleCard(
         ) {
             ModuleCustomBody(
                 module = module,
-                telemetry = telemetry,
-                dspCpuLoad = dspCpuLoad,
-                vuLeft = vuLeft,
-                vuRight = vuRight,
+                telemetryState = telemetryState,
                 accent = accent,
                 ccBindings = ccBindings,
                 midiLearnTarget = midiLearnTarget,
@@ -313,7 +309,7 @@ fun EurorackModuleCard(
                         ports = inputs,
                         moduleId = module.id,
                         cables = cables,
-                        cableRms = cableRms,
+                        telemetryState = telemetryState,
                         dragSourcePort = dragSourcePort,
                         onJackPositioned = onJackPositioned,
                         onTapJack = onTapJack,
@@ -325,7 +321,7 @@ fun EurorackModuleCard(
                         ports = outputs,
                         moduleId = module.id,
                         cables = cables,
-                        cableRms = cableRms,
+                        telemetryState = telemetryState,
                         dragSourcePort = dragSourcePort,
                         isOutputGroup = true,
                         onJackPositioned = onJackPositioned,
@@ -357,13 +353,59 @@ fun EurorackModuleCard(
     }
 }
 
+@Composable
+private fun ModuleHeaderLed(
+    moduleId: String,
+    telemetryState: State<EngineTelemetry>,
+    color: Color
+) {
+    val active by remember(moduleId, telemetryState) {
+        derivedStateOf {
+            val lvl = telemetryState.value.moduleTelemetry[moduleId]?.ledLevel ?: 0f
+            lvl.isFinite() && lvl > 0.05f
+        }
+    }
+    EuroLedDot(active = active, color = color, size = 6.dp)
+}
+
+@Composable
+private fun PatchedEuroJack(
+    moduleId: String,
+    port: PortSpec,
+    matching: List<PatchCable>,
+    telemetryState: State<EngineTelemetry>,
+    isDragSource: Boolean,
+    isCompatibleTarget: Boolean,
+    onJackPositioned: (PortRef, LayoutCoordinates) -> Unit,
+    onTapJack: () -> Unit,
+    onLongPressJack: () -> Unit
+) {
+    val level by remember(matching, telemetryState) {
+        derivedStateOf {
+            val rmsMap = telemetryState.value.cableRms
+            matching.maxOfOrNull { rmsMap[it.id] ?: 0f } ?: 0f
+        }
+    }
+    EuroJack(
+        moduleId = moduleId,
+        port = port,
+        cableCount = matching.size,
+        signalLevel = level,
+        isDragSource = isDragSource,
+        isCompatibleTarget = isCompatibleTarget,
+        onJackPositioned = onJackPositioned,
+        onTapJack = onTapJack,
+        onLongPressJack = onLongPressJack
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JackGroupRow(
     ports: List<PortSpec>,
     moduleId: String,
     cables: List<PatchCable>,
-    cableRms: Map<String, Float>,
+    telemetryState: State<EngineTelemetry>,
     dragSourcePort: PortRef?,
     isOutputGroup: Boolean = false,
     onJackPositioned: (PortRef, LayoutCoordinates) -> Unit,
@@ -384,22 +426,35 @@ private fun JackGroupRow(
                 (it.fromModuleId == moduleId && it.fromPortId == port.id) ||
                     (it.toModuleId == moduleId && it.toPortId == port.id)
             }
-            val level = matching.maxOfOrNull { cableRms[it.id] ?: 0f } ?: 0f
             val isSrc = dragSourcePort?.moduleId == moduleId && dragSourcePort.portId == port.id
             val isCompat = dragSourcePort != null && dragSourcePort.direction != port.direction && !isSrc
             val ref = PortRef(moduleId, port.id, port.direction, port.kind)
 
-            EuroJack(
-                moduleId = moduleId,
-                port = port,
-                cableCount = matching.size,
-                signalLevel = level,
-                isDragSource = isSrc,
-                isCompatibleTarget = isCompat,
-                onJackPositioned = onJackPositioned,
-                onTapJack = { onTapJack(ref) },
-                onLongPressJack = { onLongPressJack(ref) }
-            )
+            if (matching.isEmpty()) {
+                EuroJack(
+                    moduleId = moduleId,
+                    port = port,
+                    cableCount = 0,
+                    signalLevel = 0f,
+                    isDragSource = isSrc,
+                    isCompatibleTarget = isCompat,
+                    onJackPositioned = onJackPositioned,
+                    onTapJack = { onTapJack(ref) },
+                    onLongPressJack = { onLongPressJack(ref) }
+                )
+            } else {
+                PatchedEuroJack(
+                    moduleId = moduleId,
+                    port = port,
+                    matching = matching,
+                    telemetryState = telemetryState,
+                    isDragSource = isSrc,
+                    isCompatibleTarget = isCompat,
+                    onJackPositioned = onJackPositioned,
+                    onTapJack = { onTapJack(ref) },
+                    onLongPressJack = { onLongPressJack(ref) }
+                )
+            }
         }
     }
 }
@@ -451,10 +506,7 @@ private fun StandardParamsGrid(
 @Composable
 private fun ModuleCustomBody(
     module: ModuleInstance,
-    telemetry: ModuleTelemetry,
-    dspCpuLoad: Float,
-    vuLeft: Float,
-    vuRight: Float,
+    telemetryState: State<EngineTelemetry>,
     accent: Color,
     ccBindings: List<MidiCcBinding>,
     midiLearnTarget: Pair<String, String>?,
@@ -469,6 +521,20 @@ private fun ModuleCustomBody(
     onImportWav: () -> Unit,
     onExportWav: () -> Unit
 ) {
+    val needsLiveTelemetry = when (module.type) {
+        ModuleType.OUT, ModuleType.SCOPE, ModuleType.SPECTRUM, ModuleType.EQ_COMP,
+        ModuleType.SEQ_FISH, ModuleType.SEQ_LOTTO, ModuleType.SEQ_TECH, ModuleType.SEQ_RAND, ModuleType.SEQ_CHORD,
+        ModuleType.EUCLID, ModuleType.CLOCK, ModuleType.BINARY, ModuleType.PLUCK, ModuleType.WT_VCO,
+        ModuleType.SAMPLER, ModuleType.TAPE, ModuleType.RADIO, ModuleType.SPEECH, ModuleType.KEYBD_2,
+        ModuleType.PAD, ModuleType.DTMF, ModuleType.MIDI, ModuleType.MIDI_POLY -> true
+        else -> false
+    }
+    val engineTele = if (needsLiveTelemetry) telemetryState.value else null
+    val telemetry = engineTele?.moduleTelemetry?.get(module.id) ?: ModuleTelemetry()
+    val dspCpuLoad = engineTele?.dspCpuLoad ?: 0f
+    val vuLeft = engineTele?.vuLeft ?: 0f
+    val vuRight = engineTele?.vuRight ?: 0f
+
     when (module.type) {
         ModuleType.OUT -> {
             Row(
