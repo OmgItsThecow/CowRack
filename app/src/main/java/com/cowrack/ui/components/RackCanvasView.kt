@@ -87,6 +87,8 @@ import kotlin.math.roundToInt
 private data class DisplayRail(
     val logicalRowIdx: Int,
     val modules: List<ModuleInstance>,
+    val usedHp: Int,
+    val maxHp: Int,
     val showAddOnRail: Boolean,
     val showAddBelow: Boolean,
     val railWidthDp: Float
@@ -144,6 +146,7 @@ fun RackCanvasView(
     val jackPositions = remember { mutableStateMapOf<Pair<String, String>, Offset>() }
     val railTopY = remember { mutableStateMapOf<Int, Float>() }
     val moduleLeftX = remember { mutableStateMapOf<String, Float>() }
+    val addSlotLeftX = remember { mutableStateMapOf<Int, Float>() }
 
     var pendingPatchPort by remember { mutableStateOf<PortRef?>(null) }
 
@@ -179,54 +182,42 @@ fun RackCanvasView(
         }
     }
 
-    // Build structured display rails (wrapping rows in portrait mode)
-    val displayRails: List<DisplayRail> = remember(patch.modules, patch.rowCount, isPortrait, portraitMaxRowDp) {
-        val rails = ArrayList<DisplayRail>()
+    // Build unified Eurorack display rails (104 HP per row, consistent across portrait and landscape)
+    val maxRowHp = com.cowrack.viewmodel.RackViewModel.MAX_ROW_HP
+    val displayRails: List<DisplayRail> = remember(patch.modules, patch.rowCount) {
+        val rails = ArrayList<DisplayRail>(patch.rowCount)
         for (rowIdx in 0 until patch.rowCount) {
             val rowModules = patch.modules.filter { it.row == rowIdx }.sortedBy { it.slotIndex }
-            val subRows: List<List<ModuleInstance>> = if (!isPortrait || rowModules.isEmpty()) {
-                listOf(rowModules)
-            } else {
-                val chunks = ArrayList<List<ModuleInstance>>()
-                var current = ArrayList<ModuleInstance>()
-                var usedDp = 0f
-                for (mod in rowModules) {
-                    val modW = (mod.type.hpWidth * 13.5f).coerceAtLeast(156f)
-                    val needed = if (current.isEmpty()) modW else (usedDp + 6f + modW)
-                    if (current.isNotEmpty() && needed > portraitMaxRowDp) {
-                        chunks.add(current)
-                        current = ArrayList()
-                        usedDp = 0f
-                    }
-                    current.add(mod)
-                    usedDp = if (current.size == 1) modW else (usedDp + 6f + modW)
-                }
-                if (current.isNotEmpty()) chunks.add(current)
-                chunks
-            }
-
-            for ((subIdx, subMods) in subRows.withIndex()) {
-                val isLastSubRow = subIdx == subRows.lastIndex
-                val subModsWidth = subMods.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 }.toFloat()
-                val showAddOnThisRail = isLastSubRow && (!isPortrait || subMods.isEmpty() || (subModsWidth + 76f <= portraitMaxRowDp))
-                val railW = subModsWidth + (if (showAddOnThisRail) 76f else 0f) + 16f
-                rails.add(
-                    DisplayRail(
-                        logicalRowIdx = rowIdx,
-                        modules = subMods,
-                        showAddOnRail = showAddOnThisRail,
-                        showAddBelow = isLastSubRow && !showAddOnThisRail,
-                        railWidthDp = railW
-                    )
+            val usedHp = rowModules.sumOf { it.type.hpWidth }
+            val modsWidth = rowModules.sumOf { (it.type.hpWidth * 13.5).coerceAtLeast(156.0) + 6.0 }.toFloat()
+            val showAddOnThisRail = usedHp < maxRowHp || rowModules.isEmpty()
+            val railW = (modsWidth + (if (showAddOnThisRail) 76f else 0f) + 16f).coerceAtLeast(220f)
+            rails.add(
+                DisplayRail(
+                    logicalRowIdx = rowIdx,
+                    modules = rowModules,
+                    usedHp = usedHp,
+                    maxHp = maxRowHp,
+                    showAddOnRail = showAddOnThisRail,
+                    showAddBelow = false,
+                    railWidthDp = railW
                 )
-            }
+            )
         }
         rails
     }
 
     val safeRowIdx = currentRowIdx.coerceIn(0, (displayRails.size - 1).coerceAtLeast(0))
     val activeRail = displayRails.getOrNull(safeRowIdx)
-    val maxColInActiveRow = ((activeRail?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+    val maxColInActiveRow = if (activeRail == null) {
+        0
+    } else if (activeRail.modules.isEmpty()) {
+        0
+    } else if (activeRail.showAddOnRail) {
+        activeRail.modules.size
+    } else {
+        (activeRail.modules.size - 1).coerceAtLeast(0)
+    }
     val safeColIdx = currentColIdx.coerceIn(0, maxColInActiveRow)
     if (safeRowIdx != currentRowIdx) currentRowIdx = safeRowIdx
     if (safeColIdx != currentColIdx) currentColIdx = safeColIdx
@@ -235,9 +226,12 @@ fun RackCanvasView(
     val activeModId = activeRail?.modules?.getOrNull(safeColIdx)?.id
     val targetX = if (safeColIdx == 0) {
         0f
-    } else {
-        val modX = activeModId?.let { moduleLeftX[it] } ?: 0f
+    } else if (activeModId != null) {
+        val modX = moduleLeftX[activeModId] ?: 0f
         (-(modX - padPx)).coerceAtMost(0f)
+    } else {
+        val addX = addSlotLeftX[safeRowIdx] ?: 0f
+        (-(addX - padPx)).coerceAtMost(0f)
     }
     val targetY = if (safeRowIdx == 0) {
         0f
@@ -335,7 +329,12 @@ fun RackCanvasView(
                                     (currentRowIdx - 1).coerceAtLeast(0)
                                 }
                                 currentRowIdx = nextRow
-                                val nextMaxCol = ((displayRails.getOrNull(nextRow)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                                val nextRail = displayRails.getOrNull(nextRow)
+                                val nextMaxCol = when {
+                                    nextRail == null || nextRail.modules.isEmpty() -> 0
+                                    nextRail.showAddOnRail -> nextRail.modules.size
+                                    else -> (nextRail.modules.size - 1).coerceAtLeast(0)
+                                }
                                 currentColIdx = currentColIdx.coerceIn(0, nextMaxCol)
                             } else {
                                 // Trackpad horizontal step: swipe right -> next column, swipe left -> previous column
@@ -382,6 +381,34 @@ fun RackCanvasView(
                             .background(Color(0xFF0A0C10))
                             .border(1.5.dp, CowRackColors.BorderRail, RoundedCornerShape(8.dp))
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .width(rail.railWidthDp.dp)
+                                .background(Color(0xFF131720))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "ROW ${rail.logicalRowIdx + 1}",
+                                color = CowRackColors.TextSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            val hpColor = when {
+                                rail.usedHp >= rail.maxHp -> CowRackColors.Amber
+                                rail.usedHp >= (rail.maxHp * 0.85f) -> CowRackColors.Turquoise
+                                else -> CowRackColors.TextMuted
+                            }
+                            Text(
+                                text = "${rail.usedHp}/${rail.maxHp} HP",
+                                color = hpColor,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
                         EuroRail(modifier = Modifier.width(rail.railWidthDp.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -486,6 +513,15 @@ fun RackCanvasView(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
+                                        .onGloballyPositioned { coords ->
+                                            val root = rackRootCoords
+                                            if (root != null && root.isAttached && coords.isAttached) {
+                                                val rel = runCatching { root.localPositionOf(coords, Offset.Zero) }.getOrNull()
+                                                if (rel != null && rel.x.isFinite() && addSlotLeftX[railIdx] != rel.x) {
+                                                    addSlotLeftX[railIdx] = rel.x
+                                                }
+                                            }
+                                        }
                                         .width(76.dp)
                                         .height(372.dp)
                                         .clip(RoundedCornerShape(6.dp))
@@ -724,7 +760,12 @@ fun RackCanvasView(
                     modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx > 0) {
                         val nextR = (safeRowIdx - 1).coerceAtLeast(0)
                         currentRowIdx = nextR
-                        val nextMaxC = ((displayRails.getOrNull(nextR)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                        val nextRail = displayRails.getOrNull(nextR)
+                        val nextMaxC = when {
+                            nextRail == null || nextRail.modules.isEmpty() -> 0
+                            nextRail.showAddOnRail -> nextRail.modules.size
+                            else -> (nextRail.modules.size - 1).coerceAtLeast(0)
+                        }
                         currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
                     }
                 )
@@ -746,7 +787,12 @@ fun RackCanvasView(
                     modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx < displayRails.lastIndex) {
                         val nextR = (safeRowIdx + 1).coerceAtMost(displayRails.lastIndex)
                         currentRowIdx = nextR
-                        val nextMaxC = ((displayRails.getOrNull(nextR)?.modules?.size ?: 1) - 1).coerceAtLeast(0)
+                        val nextRail = displayRails.getOrNull(nextR)
+                        val nextMaxC = when {
+                            nextRail == null || nextRail.modules.isEmpty() -> 0
+                            nextRail.showAddOnRail -> nextRail.modules.size
+                            else -> (nextRail.modules.size - 1).coerceAtLeast(0)
+                        }
                         currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
                     }
                 )
