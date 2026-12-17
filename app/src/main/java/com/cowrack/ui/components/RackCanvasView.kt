@@ -337,8 +337,8 @@ fun RackCanvasView(
                                 }
                                 currentColIdx = currentColIdx.coerceIn(0, nextMaxCol)
                             } else {
-                                // Trackpad horizontal step: swipe right -> next column, swipe left -> previous column
-                                currentColIdx = if (accX > 0f) {
+                                // Natural horizontal step: swipe left -> next column (rack slides left), swipe right -> previous column
+                                currentColIdx = if (accX < 0f) {
                                     (currentColIdx + 1).coerceAtMost(maxColInActiveRow)
                                 } else {
                                     (currentColIdx - 1).coerceAtLeast(0)
