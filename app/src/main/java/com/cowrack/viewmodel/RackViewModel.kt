@@ -52,7 +52,7 @@ data class RackUiState(
     val patch: RackPatch = FactoryPatches.defaultPatch(),
     val userPatches: List<RackPatch> = emptyList(),
     val userSubRacks: List<SubRackTemplate> = emptyList(),
-    val isPlaying: Boolean = true,
+    val isPlaying: Boolean = false,
     val isMuted: Boolean = false,
     val cableOpacity: Float = 0.86f,
     val nextCableColorIdx: Int = 0,
@@ -266,12 +266,13 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         val savedList = repo.listUserPatches()
         val savedSubRacks = repo.listSubRacks()
         val initialBpm = restored.modules.firstOrNull { it.type == ModuleType.CLOCK }?.params?.get("bpm") ?: 124f
-        linkManager.updateLocalState(initialBpm, true)
+        linkManager.updateLocalState(initialBpm, false)
         _uiState.update {
             it.copy(
                 patch = restored,
                 userPatches = savedList,
                 userSubRacks = savedSubRacks,
+                isPlaying = false,
                 autoCheckUpdates = AndroidAppUpdater.isAutoCheckEnabled(app)
             )
         }
@@ -286,6 +287,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
             override fun sendControlChange(channel: Int, cc: Int, value: Int) = midiManager.sendControlChange(channel, cc, value)
             override fun sendClockPulse() = midiManager.sendClockPulse()
         })
+        audioEngine.setGlobalPlay(false)
         audioEngine.updatePatch(restored)
         audioEngine.startEngine()
         midiManager.start()
