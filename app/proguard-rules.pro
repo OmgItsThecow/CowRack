@@ -11,3 +11,9 @@
 -keepclassmembers class com.cowrack.model.** {
     *** Companion;
 }
+
+# Keep JNI native methods (Oboe C++20 bridge & SIMD DSP kernels)
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}
+-keep class com.cowrack.dsp.NativeAudioBridge { *; }

@@ -210,16 +210,17 @@ fun ModuleFocusSheet(
                         }
                         if (wave != null && wave.size >= 4) {
                             Spacer(Modifier.height(4.dp))
+                            val wavePath = remember { Path() }
                             Canvas(modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                                val p = Path()
+                                wavePath.reset()
                                 val stepX = size.width / (wave.size - 1).coerceAtLeast(1)
                                 for (i in wave.indices) {
                                     val x = i * stepX
                                     val y = (size.height * 0.5f) - wave[i].coerceIn(-1f, 1f) * (size.height * 0.42f)
-                                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                                    if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
                                 }
                                 drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f))
-                                drawPath(p, accent, style = Stroke(width = 2.2f, cap = StrokeCap.Round))
+                                drawPath(wavePath, accent, style = Stroke(width = 2.2f, cap = StrokeCap.Round))
                             }
                         } else if (bars != null && bars.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))

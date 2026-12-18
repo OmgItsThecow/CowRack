@@ -324,6 +324,7 @@ fun EuroJack(
                     )
                 }
         ) {
+            val hexPath = remember { Path() }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
@@ -348,7 +349,7 @@ fun EuroJack(
                 }
 
                 // Machined Eurorack hex nut silhouette
-                val hexPath = Path()
+                hexPath.reset()
                 for (k in 0 until 6) {
                     val a = (k * 60f - 30f) * (PI.toFloat() / 180f)
                     val px = cx + cos(a) * outerR

@@ -559,6 +559,8 @@ private fun ModuleCustomBody(
 
         ModuleType.SCOPE -> {
             val xy = (module.params["xyMode"] ?: 0f) >= 0.5f
+            val scopeP1 = remember { Path() }
+            val scopeP2 = remember { Path() }
             OledDisplayFrame(modifier = Modifier.fillMaxWidth().height(126.dp), borderColor = accent.copy(alpha = 0.5f)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width; val h = size.height
@@ -571,28 +573,29 @@ private fun ModuleCustomBody(
                     val c2 = telemetry.scopeCh2
                     if (c1 != null && c2 != null && c1.size > 1) {
                         if (xy) {
-                            val p = Path()
+                            scopeP1.reset()
                             for (i in c1.indices) {
                                 val s1 = c1[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
                                 val s2 = c2[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
                                 val x = (s1 * 0.45f + 0.5f) * w
                                 val y = (-s2 * 0.45f + 0.5f) * h
-                                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                                if (i == 0) scopeP1.moveTo(x, y) else scopeP1.lineTo(x, y)
                             }
-                            drawPath(p, CowRackColors.Turquoise, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+                            drawPath(scopeP1, CowRackColors.Turquoise, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
                         } else {
-                            val p1 = Path(); val p2 = Path()
+                            scopeP1.reset()
+                            scopeP2.reset()
                             for (i in c1.indices) {
                                 val s1 = c1[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
                                 val s2 = c2[i].let { if (it.isFinite()) it.coerceIn(-1.2f, 1.2f) else 0f }
                                 val x = (i.toFloat() / (c1.size - 1)) * w
                                 val y1 = (0.5f - s1 * 0.44f) * h
                                 val y2 = (0.5f - s2 * 0.44f) * h
-                                if (i == 0) { p1.moveTo(x, y1); p2.moveTo(x, y2) }
-                                else { p1.lineTo(x, y1); p2.lineTo(x, y2) }
+                                if (i == 0) { scopeP1.moveTo(x, y1); scopeP2.moveTo(x, y2) }
+                                else { scopeP1.lineTo(x, y1); scopeP2.lineTo(x, y2) }
                             }
-                            drawPath(p2, CowRackColors.Amber.copy(alpha = 0.85f), style = Stroke(1.4.dp.toPx()))
-                            drawPath(p1, CowRackColors.Turquoise, style = Stroke(1.8.dp.toPx()))
+                            drawPath(scopeP2, CowRackColors.Amber.copy(alpha = 0.85f), style = Stroke(1.4.dp.toPx()))
+                            drawPath(scopeP1, CowRackColors.Turquoise, style = Stroke(1.8.dp.toPx()))
                         }
                     }
                 }
@@ -1550,18 +1553,19 @@ private fun ModuleCustomBody(
                 borderColor = accent.copy(alpha = 0.45f)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                    val ringsPath = remember { Path() }
                     Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         val cy = size.height * 0.5f
                         val pts = 24
-                        val p = Path()
+                        ringsPath.reset()
                         for (k in 0 until pts) {
                             val x = size.width * k / (pts - 1).toFloat()
                             val env = 1f - k / (pts - 1f)
                             val amp = sin(k * (1.2f + struct * 2.5f)) * env * (0.28f + brt * 0.65f) * cy
-                            if (k == 0) p.moveTo(x, cy + amp) else p.lineTo(x, cy + amp)
+                            if (k == 0) ringsPath.moveTo(x, cy + amp) else ringsPath.lineTo(x, cy + amp)
                         }
                         drawLine(Color.White.copy(alpha = 0.1f), Offset(0f, cy), Offset(size.width, cy))
-                        drawPath(p, accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                        drawPath(ringsPath, accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
                     }
                     Spacer(Modifier.width(4.dp))
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1593,24 +1597,25 @@ private fun ModuleCustomBody(
                         Text(bankName, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                         SmallActionChip("WAV+", CowRackColors.Turquoise) { onImportWav() }
                     }
+                    val wtPath = remember { Path() }
                     Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         val pts = telemetry.wavetablePreview
                         val cy = size.height * 0.5f
-                        val p = Path()
+                        wtPath.reset()
                         if (pts != null && pts.size >= 4) {
                             for (k in pts.indices) {
                                 val x = size.width * k / (pts.size - 1).coerceAtLeast(1)
                                 val y = cy - pts[k].coerceIn(-1f, 1f) * (cy * 0.8f)
-                                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                                if (k == 0) wtPath.moveTo(x, y) else wtPath.lineTo(x, y)
                             }
                         } else {
                             for (k in 0..31) {
                                 val x = size.width * k / 31f
                                 val y = cy - sin(k * 0.2f) * (cy * 0.7f)
-                                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                                if (k == 0) wtPath.moveTo(x, y) else wtPath.lineTo(x, y)
                             }
                         }
-                        drawPath(p, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                        drawPath(wtPath, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
                     }
                 }
             }
@@ -1632,19 +1637,19 @@ private fun ModuleCustomBody(
                         SmallActionChip("TRG1", CowRackColors.Turquoise) { onCommand("trig1", "") }
                         SmallActionChip("TRG4", CowRackColors.Amber) { onCommand("trig4", "") }
                     }
+                    val p1 = remember { Path() }
+                    val p4 = remember { Path() }
                     Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         val mid = (r1 / (r1 + f1)).coerceIn(0.1f, 0.85f) * size.width
-                        val p1 = Path().apply {
-                            moveTo(0f, size.height * 0.9f)
-                            lineTo(mid, size.height * 0.14f)
-                            lineTo(size.width, size.height * 0.9f)
-                        }
+                        p1.reset()
+                        p1.moveTo(0f, size.height * 0.9f)
+                        p1.lineTo(mid, size.height * 0.14f)
+                        p1.lineTo(size.width, size.height * 0.9f)
                         val mid4 = (r4 / (r4 + f4)).coerceIn(0.1f, 0.85f) * size.width
-                        val p4 = Path().apply {
-                            moveTo(0f, size.height * 0.9f)
-                            lineTo(mid4, size.height * 0.22f)
-                            lineTo(size.width, size.height * 0.9f)
-                        }
+                        p4.reset()
+                        p4.moveTo(0f, size.height * 0.9f)
+                        p4.lineTo(mid4, size.height * 0.22f)
+                        p4.lineTo(size.width, size.height * 0.9f)
                         drawPath(p1, CowRackColors.Turquoise, style = Stroke(width = 1.6f, cap = StrokeCap.Round))
                         drawPath(p4, CowRackColors.Amber, style = Stroke(width = 1.6f, cap = StrokeCap.Round))
                     }
@@ -1668,17 +1673,18 @@ private fun ModuleCustomBody(
                         Text("4-BAND EQ · COMP", color = accent, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                         Text("GR -${String.format("%.1f", gr)}dB", color = CowRackColors.Rose, fontSize = 7.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     }
+                    val eqPath = remember { Path() }
                     Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
                         val cy = size.height * 0.52f
                         val scale = size.height * 0.36f
-                        val xs = floatArrayOf(0f, size.width * 0.22f, size.width * 0.48f, size.width * 0.76f, size.width)
-                        val ys = floatArrayOf(cy - g1 * scale, cy - g1 * scale, cy - g2 * scale, cy - g3 * scale, cy - g4 * scale)
-                        val p = Path().apply {
-                            moveTo(xs[0], ys[0])
-                            for (k in 1 until xs.size) lineTo(xs[k], ys[k])
-                        }
+                        eqPath.reset()
+                        eqPath.moveTo(0f, cy - g1 * scale)
+                        eqPath.lineTo(size.width * 0.22f, cy - g1 * scale)
+                        eqPath.lineTo(size.width * 0.48f, cy - g2 * scale)
+                        eqPath.lineTo(size.width * 0.76f, cy - g3 * scale)
+                        eqPath.lineTo(size.width, cy - g4 * scale)
                         drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, cy), Offset(size.width, cy))
-                        drawPath(p, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                        drawPath(eqPath, CowRackColors.Turquoise, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
                         // Gain Reduction Bar along top
                         val grW = (gr / 18f) * size.width
                         if (grW > 1f) {
