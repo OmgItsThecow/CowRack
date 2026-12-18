@@ -14,7 +14,7 @@ class PatchSerializationTest {
 
     @Test
     fun all8FactoryPatchesHaveValidCablesAndRoundTripJson() {
-        assertEquals(8, FactoryPatches.ALL.size)
+        assertEquals(13, FactoryPatches.ALL.size)
 
         for (patch in FactoryPatches.ALL) {
             val moduleMap = patch.modules.associateBy { it.id }

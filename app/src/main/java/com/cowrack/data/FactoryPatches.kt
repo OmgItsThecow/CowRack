@@ -11,6 +11,11 @@ object FactoryPatches {
     val ALL: List<RackPatch> by lazy {
         listOf(
             warehouseAcidKick(),
+            psytranceRollingBass(),
+            darkPsyFmLead(),
+            industrialWarehouseTechno(),
+            hypnoticMinimalTechno(),
+            melodicPeakTimeTechno(),
             berlinSchoolHypnosis(),
             dubTechnoChordStabs(),
             euclideanTechnoKit(),
@@ -386,5 +391,225 @@ object FactoryPatches {
             mod("out1", ModuleType.OUT, 1, 1)
         ),
         cables = emptyList()
+    )
+    // 9. Psytrance Rolling Bass (138 BPM)
+    private fun psytranceRollingBass() = RackPatch(
+        id = "factory_psytrance_bass",
+        name = "Psytrance Rolling Bass",
+        description = "138 BPM tight psy kick + hypnotic rolling 16th-note saw bassline through snappy ZDF resonant VCF, stereo ping-pong delay & crisp room reverb. Includes A/B Morph!",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 138f, "div1" to 6f, "div2" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.24f, "punch" to 0.92f)),
+            mod("seq1", ModuleType.SEQ_TECH, 0, 2, mapOf("octave" to 1f, "slideTime" to 0.02f)),
+            mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -24f, "fmAmt" to 0.06f)),
+            mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.002f, "dec" to 0.14f, "sus" to 0.06f, "rel" to 0.08f)),
+            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 620f, "res" to 0.42f, "cvAmt" to 0.88f, "drive" to 1.8f)),
+            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.92f, "curve" to 0.85f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.90f, "l2" to 0.94f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.36f, "mix" to 0.18f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.45f, "mix" to 0.12f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("ps1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("ps2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("ps3", "seq1", "cv", "vco1", "pitch", 1),
+            cab("ps4", "seq1", "gate", "env1", "gate", 2),
+            cab("ps5", "vco1", "saw", "vcf1", "in", 0),
+            cab("ps6", "env1", "env", "vcf1", "cutCv", 3),
+            cab("ps7", "vcf1", "lp", "vca1", "in1", 0),
+            cab("ps8", "env1", "env", "vca1", "cv1", 3),
+            cab("ps9", "vca1", "out1", "dly1", "inL", 0),
+            cab("ps10", "vca1", "out1", "dly1", "inR", 5),
+            cab("ps11", "dly1", "outL", "mix1", "in1", 0),
+            cab("ps12", "dly1", "outR", "mix1", "in2", 5),
+            cab("ps13", "kick1", "out", "mix1", "in3", 6),
+            cab("ps14", "mix1", "outL", "rvb1", "inL", 0),
+            cab("ps15", "mix1", "outR", "rvb1", "inR", 5),
+            cab("ps16", "rvb1", "outL", "out1", "inL", 0),
+            cab("ps17", "rvb1", "outR", "out1", "inR", 5)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Tight Gallop",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 520f, "res" to 0.36f, "drive" to 1.6f),
+                    "env1" to mapOf("dec" to 0.13f, "sus" to 0.05f),
+                    "dly1" to mapOf("feedback" to 0.30f, "mix" to 0.16f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Filter Open",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 2600f, "res" to 0.72f, "drive" to 3.4f),
+                    "env1" to mapOf("dec" to 0.24f, "sus" to 0.20f),
+                    "dly1" to mapOf("feedback" to 0.62f, "mix" to 0.36f)
+                )
+            )
+        )
+    )
+
+    // 10. Dark Psy FM Lead (145 BPM)
+    private fun darkPsyFmLead() = RackPatch(
+        id = "factory_dark_psy_fm",
+        name = "Dark Psy FM Lead",
+        description = "145 BPM forest/dark psytrance with punchy kick, quantized FM squelch lead driven by locked random CV, resonant VCF & wide psychedelic delay.",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 145f, "div1" to 6f, "div2" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.20f, "punch" to 0.96f)),
+            mod("rand1", ModuleType.SEQ_RAND, 0, 2, mapOf("lock" to 0.78f, "range" to 2.2f)),
+            mod("quant1", ModuleType.QUANT, 0, 3, mapOf("scale" to 8f, "octave" to 1f)),
+            mod("fm1", ModuleType.FM_OP, 0, 4, mapOf("ratio" to 3.0f, "index" to 2.8f, "decay" to 0.18f)),
+            mod("lfo1", ModuleType.LFO, 1, 0, mapOf("rate" to 2.4f, "depth" to 1.6f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 1100f, "res" to 0.76f, "cvAmt" to 0.85f, "drive" to 3.0f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.84f, "l2" to 0.92f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 155f, "timeR" to 233f, "feedback" to 0.58f, "mix" to 0.42f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.72f, "mix" to 0.28f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("dp1", "clk1", "clk1", "rand1", "clk", 4),
+            cab("dp2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("dp3", "rand1", "cv", "quant1", "in1", 1),
+            cab("dp4", "quant1", "out1", "fm1", "pitch", 1),
+            cab("dp5", "clk1", "clk1", "fm1", "gate", 2),
+            cab("dp6", "fm1", "out", "vcf1", "in", 0),
+            cab("dp7", "lfo1", "sin", "vcf1", "cutCv", 3),
+            cab("dp8", "vcf1", "bp", "dly1", "inL", 0),
+            cab("dp9", "vcf1", "bp", "dly1", "inR", 5),
+            cab("dp10", "dly1", "outL", "mix1", "in1", 0),
+            cab("dp11", "dly1", "outR", "mix1", "in2", 5),
+            cab("dp12", "kick1", "out", "mix1", "in3", 6),
+            cab("dp13", "mix1", "outL", "rvb1", "inL", 0),
+            cab("dp14", "mix1", "outR", "rvb1", "inR", 5),
+            cab("dp15", "rvb1", "outL", "out1", "inL", 0),
+            cab("dp16", "rvb1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 11. Industrial Warehouse Techno (135 BPM)
+    private fun industrialWarehouseTechno() = RackPatch(
+        id = "factory_industrial_techno",
+        name = "Industrial Warehouse Techno",
+        description = "135 BPM pounding distorted kick + aggressive acid-rumble saw bassline pushed hard through overdriven VCF, dark delay & cavernous warehouse reverb.",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 135f, "div1" to 6f, "div2" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.42f, "punch" to 0.95f)),
+            mod("seq1", ModuleType.SEQ_TECH, 0, 2, mapOf("octave" to 1f, "slideTime" to 0.05f)),
+            mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -12f, "fmAmt" to 0.34f)),
+            mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.004f, "dec" to 0.28f, "sus" to 0.18f, "rel" to 0.16f)),
+            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 420f, "res" to 0.58f, "cvAmt" to 0.78f, "drive" to 4.2f)),
+            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.90f, "curve" to 0.70f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.88f, "l2" to 0.95f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 222f, "timeR" to 333f, "feedback" to 0.52f, "mix" to 0.34f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.86f, "mix" to 0.36f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("it1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("it2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("it3", "seq1", "cv", "vco1", "pitch", 1),
+            cab("it4", "seq1", "gate", "env1", "gate", 2),
+            cab("it5", "vco1", "saw", "vcf1", "in", 0),
+            cab("it6", "env1", "env", "vcf1", "cutCv", 3),
+            cab("it7", "seq1", "accent", "vcf1", "resCv", 6),
+            cab("it8", "vcf1", "lp", "vca1", "in1", 0),
+            cab("it9", "env1", "env", "vca1", "cv1", 3),
+            cab("it10", "vca1", "out1", "dly1", "inL", 0),
+            cab("it11", "vca1", "out1", "dly1", "inR", 5),
+            cab("it12", "dly1", "outL", "mix1", "in1", 0),
+            cab("it13", "dly1", "outR", "mix1", "in2", 5),
+            cab("it14", "kick1", "out", "mix1", "in3", 6),
+            cab("it15", "mix1", "outL", "rvb1", "inL", 0),
+            cab("it16", "mix1", "outR", "rvb1", "inR", 5),
+            cab("it17", "rvb1", "outL", "out1", "inL", 0),
+            cab("it18", "rvb1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 12. Hypnotic Minimal Techno (128 BPM)
+    private fun hypnoticMinimalTechno() = RackPatch(
+        id = "factory_minimal_techno",
+        name = "Hypnotic Minimal Techno",
+        description = "128 BPM stripped-back deep kick + hypnotic locked Minor Pentatonic FM pluck gently swept by a slow LFO into stereo delay & tight hall reverb.",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 128f, "div1" to 6f, "div2" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.30f, "punch" to 0.80f)),
+            mod("rand1", ModuleType.SEQ_RAND, 0, 2, mapOf("lock" to 0.94f, "range" to 1.2f)),
+            mod("quant1", ModuleType.QUANT, 0, 3, mapOf("scale" to 8f, "octave" to 0f)),
+            mod("fm1", ModuleType.FM_OP, 0, 4, mapOf("ratio" to 2.0f, "index" to 1.1f, "decay" to 0.22f)),
+            mod("lfo1", ModuleType.LFO, 1, 0, mapOf("rate" to 0.14f, "depth" to 1.4f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 680f, "res" to 0.44f, "cvAmt" to 0.65f, "drive" to 1.4f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.82f, "l2" to 0.90f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 234f, "timeR" to 351f, "feedback" to 0.48f, "mix" to 0.32f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.66f, "mix" to 0.24f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("mt1", "clk1", "clk1", "rand1", "clk", 4),
+            cab("mt2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("mt3", "rand1", "cv", "quant1", "in1", 1),
+            cab("mt4", "quant1", "out1", "fm1", "pitch", 1),
+            cab("mt5", "clk1", "clk1", "fm1", "gate", 2),
+            cab("mt6", "fm1", "out", "vcf1", "in", 0),
+            cab("mt7", "lfo1", "sin", "vcf1", "cutCv", 3),
+            cab("mt8", "vcf1", "lp", "dly1", "inL", 0),
+            cab("mt9", "vcf1", "lp", "dly1", "inR", 5),
+            cab("mt10", "dly1", "outL", "mix1", "in1", 0),
+            cab("mt11", "dly1", "outR", "mix1", "in2", 5),
+            cab("mt12", "kick1", "out", "mix1", "in3", 6),
+            cab("mt13", "mix1", "outL", "rvb1", "inL", 0),
+            cab("mt14", "mix1", "outR", "rvb1", "inR", 5),
+            cab("mt15", "rvb1", "outL", "out1", "inL", 0),
+            cab("mt16", "rvb1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 13. Melodic Peak-Time Techno (132 BPM)
+    private fun melodicPeakTimeTechno() = RackPatch(
+        id = "factory_melodic_techno",
+        name = "Melodic Peak-Time Techno",
+        description = "132 BPM big-room kick + soaring locked arpeggio through warm resonant ZDF filter, wide stereo delay & lush festival reverb.",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 132f, "div1" to 6f, "div2" to 4f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.32f, "punch" to 0.88f)),
+            mod("rand1", ModuleType.SEQ_RAND, 0, 2, mapOf("lock" to 0.90f, "range" to 1.8f)),
+            mod("quant1", ModuleType.QUANT, 0, 3, mapOf("scale" to 8f, "octave" to 0f)),
+            mod("vco1", ModuleType.VCO, 0, 4, mapOf("coarse" to 0f, "fmAmt" to 0.14f)),
+            mod("env1", ModuleType.ENV, 0, 5, mapOf("att" to 0.008f, "dec" to 0.34f, "sus" to 0.24f, "rel" to 0.26f)),
+            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 920f, "res" to 0.48f, "cvAmt" to 0.72f, "drive" to 1.6f)),
+            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.84f, "curve" to 0.76f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.84f, "l2" to 0.92f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 227f, "timeR" to 341f, "feedback" to 0.46f, "mix" to 0.36f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.82f, "mix" to 0.34f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("pt1", "clk1", "clk1", "rand1", "clk", 4),
+            cab("pt2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("pt3", "rand1", "cv", "quant1", "in1", 1),
+            cab("pt4", "quant1", "out1", "vco1", "pitch", 1),
+            cab("pt5", "clk1", "clk1", "env1", "gate", 2),
+            cab("pt6", "vco1", "saw", "vcf1", "in", 0),
+            cab("pt7", "env1", "env", "vcf1", "cutCv", 3),
+            cab("pt8", "vcf1", "lp", "vca1", "in1", 0),
+            cab("pt9", "env1", "env", "vca1", "cv1", 3),
+            cab("pt10", "vca1", "out1", "dly1", "inL", 0),
+            cab("pt11", "vca1", "out1", "dly1", "inR", 5),
+            cab("pt12", "dly1", "outL", "mix1", "in1", 0),
+            cab("pt13", "dly1", "outR", "mix1", "in2", 5),
+            cab("pt14", "kick1", "out", "mix1", "in3", 6),
+            cab("pt15", "mix1", "outL", "rvb1", "inL", 0),
+            cab("pt16", "mix1", "outR", "rvb1", "inR", 5),
+            cab("pt17", "rvb1", "outL", "out1", "inL", 0),
+            cab("pt18", "rvb1", "outR", "out1", "inR", 5)
+        )
     )
 }
