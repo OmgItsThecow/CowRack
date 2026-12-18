@@ -489,6 +489,8 @@ class ModularAudioEngine(
         var telemetryTick = 0
         var backendRefreshTick = 0
         var cachedBackendInfo = NativeAudioBridge.backendInfo()
+        var cachedLatencyMs = NativeAudioBridge.latencyMs()
+        var cachedXRunCount = NativeAudioBridge.xRunCount()
         var cpuEma = 0f
         var lastCbCount = NativeAudioBridge.callbackCount()
         var lastCbAdvanceNs = System.nanoTime()
@@ -522,15 +524,23 @@ class ModularAudioEngine(
                 NativeAudioBridge.writeStereoBlock(sumL, sumR, DspMath.BLOCK_SIZE)
 
                 telemetryTick++
-                if (telemetryTick >= 32 && graph != null) {
+                if (telemetryTick >= 40 && graph != null) {
                     telemetryTick = 0
                     backendRefreshTick++
                     if (backendRefreshTick >= 15) {
                         backendRefreshTick = 0
                         cachedBackendInfo = NativeAudioBridge.backendInfo()
+                        cachedLatencyMs = NativeAudioBridge.latencyMs()
+                        cachedXRunCount = NativeAudioBridge.xRunCount()
                     }
                     runCatching {
-                        publishTelemetry(graph, cpuEma, oboeActive = true, backendInfo = cachedBackendInfo)
+                        publishTelemetry(
+                            graph = graph,
+                            cpuLoad = cpuEma,
+                            backendInfo = cachedBackendInfo,
+                            latencyMs = cachedLatencyMs,
+                            xRunCount = cachedXRunCount
+                        )
                     }
                 }
             } else {
@@ -611,10 +621,16 @@ class ModularAudioEngine(
                 activeTrack.write(pcmOut, 0, pcmOut.size)
 
                 telemetryTick++
-                if (telemetryTick >= 32 && graph != null) { // ~15.6 Hz UI telemetry update
+                if (telemetryTick >= 40 && graph != null) { // ~9.4 Hz UI telemetry update
                     telemetryTick = 0
                     runCatching {
-                        publishTelemetry(graph, cpuEma, oboeActive = false, backendInfo = "AudioTrack 48kHz")
+                        publishTelemetry(
+                            graph = graph,
+                            cpuLoad = cpuEma,
+                            backendInfo = "AudioTrack 48kHz",
+                            latencyMs = 10.7f,
+                            xRunCount = 0
+                        )
                     }
                 }
             }
@@ -624,11 +640,21 @@ class ModularAudioEngine(
         }
     }
 
+    private fun needsLiveTelemetry(type: ModuleType): Boolean = when (type) {
+        ModuleType.OUT, ModuleType.SCOPE, ModuleType.SPECTRUM, ModuleType.EQ_COMP,
+        ModuleType.SEQ_FISH, ModuleType.SEQ_LOTTO, ModuleType.SEQ_TECH, ModuleType.SEQ_RAND, ModuleType.SEQ_CHORD,
+        ModuleType.EUCLID, ModuleType.CLOCK, ModuleType.BINARY, ModuleType.PLUCK, ModuleType.WT_VCO,
+        ModuleType.SAMPLER, ModuleType.TAPE, ModuleType.RADIO, ModuleType.SPEECH, ModuleType.KEYBD_2,
+        ModuleType.PAD, ModuleType.DTMF, ModuleType.MIDI, ModuleType.MIDI_POLY -> true
+        else -> false
+    }
+
     private fun publishTelemetry(
         graph: CompiledRackGraph,
         cpuLoad: Float,
-        oboeActive: Boolean,
-        backendInfo: String
+        backendInfo: String,
+        latencyMs: Float,
+        xRunCount: Int
     ) {
         var vuL = 0f
         var vuR = 0f
@@ -640,7 +666,9 @@ class ModularAudioEngine(
         }
         val modTele = HashMap<String, ModuleTelemetry>(graph.orderedModules.size)
         for (m in graph.orderedModules) {
-            modTele[m.instanceId] = runCatching { m.buildTelemetry() }.getOrDefault(ModuleTelemetry())
+            if (needsLiveTelemetry(m.type)) {
+                modTele[m.instanceId] = runCatching { m.buildTelemetry() }.getOrDefault(ModuleTelemetry())
+            }
         }
         val cableLevels = HashMap<String, Float>(graph.cables.size)
         val cableChannels = HashMap<String, Int>(graph.cables.size)
@@ -660,8 +688,8 @@ class ModularAudioEngine(
                 cableChannels = cableChannels,
                 moduleTelemetry = modTele,
                 audioBackendInfo = backendInfo,
-                audioLatencyMs = if (oboeActive) NativeAudioBridge.latencyMs() else 10.7f,
-                xRunCount = if (oboeActive) NativeAudioBridge.xRunCount() else 0
+                audioLatencyMs = latencyMs,
+                xRunCount = xRunCount
             )
         )
     }
