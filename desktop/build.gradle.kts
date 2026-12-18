@@ -30,6 +30,13 @@ kotlin {
 }
 tasks.named("compileKotlin") { dependsOn(syncShared) }
 
+tasks.register<Copy>("vstLibs") {
+    dependsOn("jar")
+    into(layout.buildDirectory.dir("vst-libs"))
+    from(tasks.named("jar"))
+    from(configurations.runtimeClasspath)
+}
+
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)

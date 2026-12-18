@@ -100,3 +100,45 @@ jobs:
             cp "$f" "CowRack-Modular-Synth-Windows-v${VER}.${ext}"
             gh release upload "v${VER}" "CowRack-Modular-Synth-Windows-v${VER}.${ext}" --clobber
           done
+
+  windows-vst3:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Build desktop DSP JARs for VST3
+        shell: bash
+        run: gradle :desktop:vstLibs --no-daemon
+
+      - name: Configure and build JUCE VST3
+        shell: bash
+        run: |
+          cmake -S vst3 -B vst3/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build vst3/build --config Release --target CowRackVST3_VST3 --parallel
+
+      - name: Package VST3 bundle and attach to release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: "2.0.${{ github.run_number }}"
+        run: |
+          BUNDLE="vst3/build/CowRackVST3_artefacts/Release/VST3/CowRack Modular Synth.vst3"
+          mkdir -p "$BUNDLE/Contents/Resources/lib"
+          cp desktop/build/vst-libs/*.jar "$BUNDLE/Contents/Resources/lib/"
+          ZIP="CowRack-Modular-Synth-VST3-Windows-v${VER}.zip"
+          pwsh -Command "Compress-Archive -Path '$BUNDLE' -DestinationPath '$ZIP' -Force"
+          gh release upload "v${VER}" "$ZIP" --clobber
