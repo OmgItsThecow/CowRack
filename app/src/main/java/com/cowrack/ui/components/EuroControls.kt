@@ -159,7 +159,7 @@ fun EuroKnob(
                         onDragCancel = { dragging = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            val delta = (-dragAmount.y + dragAmount.x * 0.4f) / 180f
+                            val delta = (-dragAmount.y + dragAmount.x * 0.25f) / 520f
                             dragNorm = (dragNorm + delta).coerceIn(0f, 1f)
                             latestOnChange(normToValue(spec, dragNorm))
                         }
