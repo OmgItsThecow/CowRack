@@ -41,6 +41,23 @@ class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
             val outSaw = outputPolyBuffers[2][v]
             val outPls = outputPolyBuffers[3][v]
 
+            val st = nativeState3
+            st[0] = phases[v]
+            st[1] = driftPhases[v]
+            st[2] = if (prevSync[v]) 1f else 0f
+            if (NativeAudioBridge.vcoVoiceBlock(
+                    pitchIn, hasPitch, fmIn, hasFm, pwmIn, hasPw, syncIn, hasSync,
+                    outSin, outTri, outSaw, outPls, st,
+                    baseSemiOffset, fmAmt, basePw, pwmAmt, driftAmt,
+                    DspMath.SAMPLE_RATE, DspMath.BLOCK_SIZE
+                )
+            ) {
+                phases[v] = st[0]
+                driftPhases[v] = st[1]
+                prevSync[v] = st[2] > 0.5f
+                continue
+            }
+
             var ph = phases[v]
             var dPh = driftPhases[v]
             var pSync = prevSync[v]
@@ -85,6 +102,8 @@ class VcoDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCO) {
             prevSync[v] = pSync
         }
     }
+
+    private val nativeState3 = FloatArray(3)
 }
 
 class SinDsp(instanceId: String) : DspModule(instanceId, ModuleType.SIN) {

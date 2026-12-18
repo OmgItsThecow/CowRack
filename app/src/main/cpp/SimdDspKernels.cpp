@@ -432,4 +432,460 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeFreeverbBlock(
     env->ReleaseIntArrayElements(apPosArr, apPos, 0);
 }
 
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeVcoVoiceBlock(
+    JNIEnv* env, jobject /*thiz*/,
+    jfloatArray pitchArr, jboolean hasPitch,
+    jfloatArray fmArr, jboolean hasFm,
+    jfloatArray pwmArr, jboolean hasPwm,
+    jfloatArray syncArr, jboolean hasSync,
+    jfloatArray outSinArr, jfloatArray outTriArr, jfloatArray outSawArr, jfloatArray outPlsArr,
+    jfloatArray stateArr,
+    jfloat baseSemiOffset, jfloat fmAmt, jfloat basePw, jfloat pwmAmt, jfloat driftAmt,
+    jfloat sampleRate, jint count
+) {
+    if (!env || !outSinArr || !outTriArr || !outSawArr || !outPlsArr || !stateArr || count <= 0) return;
+    if (env->GetArrayLength(stateArr) < 3) return;
+
+    jint safeCount = std::min<jint>(
+        count,
+        std::min({
+            env->GetArrayLength(outSinArr),
+            env->GetArrayLength(outTriArr),
+            env->GetArrayLength(outSawArr),
+            env->GetArrayLength(outPlsArr)
+        })
+    );
+    const bool usePitch = (hasPitch == JNI_TRUE) && (pitchArr != nullptr);
+    const bool useFm = (hasFm == JNI_TRUE) && (fmArr != nullptr);
+    const bool usePwm = (hasPwm == JNI_TRUE) && (pwmArr != nullptr);
+    const bool useSync = (hasSync == JNI_TRUE) && (syncArr != nullptr);
+    if (usePitch) safeCount = std::min<jint>(safeCount, env->GetArrayLength(pitchArr));
+    if (useFm) safeCount = std::min<jint>(safeCount, env->GetArrayLength(fmArr));
+    if (usePwm) safeCount = std::min<jint>(safeCount, env->GetArrayLength(pwmArr));
+    if (useSync) safeCount = std::min<jint>(safeCount, env->GetArrayLength(syncArr));
+    if (safeCount <= 0) return;
+
+    jfloat* pitchIn = usePitch ? env->GetFloatArrayElements(pitchArr, nullptr) : nullptr;
+    jfloat* fmIn = useFm ? env->GetFloatArrayElements(fmArr, nullptr) : nullptr;
+    jfloat* pwmIn = usePwm ? env->GetFloatArrayElements(pwmArr, nullptr) : nullptr;
+    jfloat* syncIn = useSync ? env->GetFloatArrayElements(syncArr, nullptr) : nullptr;
+    jfloat* outSin = env->GetFloatArrayElements(outSinArr, nullptr);
+    jfloat* outTri = env->GetFloatArrayElements(outTriArr, nullptr);
+    jfloat* outSaw = env->GetFloatArrayElements(outSawArr, nullptr);
+    jfloat* outPls = env->GetFloatArrayElements(outPlsArr, nullptr);
+    jfloat* st = env->GetFloatArrayElements(stateArr, nullptr);
+
+    if (!outSin || !outTri || !outSaw || !outPls || !st) {
+        if (pitchIn) env->ReleaseFloatArrayElements(pitchArr, pitchIn, JNI_ABORT);
+        if (fmIn) env->ReleaseFloatArrayElements(fmArr, fmIn, JNI_ABORT);
+        if (pwmIn) env->ReleaseFloatArrayElements(pwmArr, pwmIn, JNI_ABORT);
+        if (syncIn) env->ReleaseFloatArrayElements(syncArr, syncIn, JNI_ABORT);
+        if (outSin) env->ReleaseFloatArrayElements(outSinArr, outSin, JNI_ABORT);
+        if (outTri) env->ReleaseFloatArrayElements(outTriArr, outTri, JNI_ABORT);
+        if (outSaw) env->ReleaseFloatArrayElements(outSawArr, outSaw, JNI_ABORT);
+        if (outPls) env->ReleaseFloatArrayElements(outPlsArr, outPls, JNI_ABORT);
+        if (st) env->ReleaseFloatArrayElements(stateArr, st, JNI_ABORT);
+        return;
+    }
+
+    static constexpr float kTwoPi = 6.283185307179586f;
+    static constexpr float kC4Freq = 261.625565f;
+    const float sr = sanitizeParam(sampleRate, 8000.0f, 192000.0f, 48000.0f);
+    const float invSr = 1.0f / sr;
+    const float sBaseSemi = sanitizeParam(baseSemiOffset, -10.0f, 10.0f, 0.0f);
+    const float sFmAmt = sanitizeParam(fmAmt, -8.0f, 8.0f, 0.0f);
+    const float sBasePw = sanitizeParam(basePw, 0.05f, 0.95f, 0.5f);
+    const float sPwmAmt = sanitizeParam(pwmAmt, -1.0f, 1.0f, 0.0f);
+    const float sDriftAmt = sanitizeParam(driftAmt, 0.0f, 2.0f, 0.0f);
+    const bool hasDrift = sDriftAmt > 0.001f;
+
+    float ph = st[0];
+    if (!std::isfinite(ph) || ph < 0.0f || ph >= 1.0f) ph = 0.0f;
+    float dPh = st[1];
+    if (!std::isfinite(dPh) || dPh < 0.0f || dPh >= 1.0f) dPh = 0.0f;
+    bool prevSyncHigh = st[2] > 0.5f;
+
+    float lastCv = NAN;
+    float cachedFreq = kC4Freq;
+
+    for (int i = 0; i < safeCount; ++i) {
+        if (syncIn) {
+            const bool sHigh = syncIn[i] > 1.5f;
+            if (sHigh && !prevSyncHigh) ph = 0.0f;
+            prevSyncHigh = sHigh;
+        }
+
+        float analogDrift = 0.0f;
+        if (hasDrift) {
+            dPh += 0.37f * invSr;
+            if (dPh >= 1.0f) dPh -= 1.0f;
+            analogDrift = std::sin(dPh * kTwoPi) * 0.008f * sDriftAmt;
+        }
+
+        const float pitchCv = (pitchIn ? pitchIn[i] : 0.0f) + sBaseSemi + analogDrift +
+            (fmIn ? fmIn[i] * sFmAmt : 0.0f);
+        if (pitchCv != lastCv) {
+            lastCv = pitchCv;
+            const float safeCv = std::isfinite(pitchCv) ? std::clamp(pitchCv, -6.0f, 8.0f) : 0.0f;
+            cachedFreq = std::clamp(kC4Freq * std::exp2(safeCv), 4.0f, 19500.0f);
+        }
+        const float dt = cachedFreq * invSr;
+        ph += dt;
+        if (ph >= 1.0f) ph -= 1.0f;
+
+        const float pw = std::clamp(
+            sBasePw + (pwmIn ? (pwmIn[i] * 0.2f) * sPwmAmt : 0.0f),
+            0.05f, 0.95f
+        );
+
+        const float sinVal = std::sin(ph * kTwoPi);
+        const float triVal = 1.0f - 4.0f * std::fabs(ph - 0.5f);
+        const float sawVal = (2.0f * ph - 1.0f) - polyBlep(ph, dt);
+        float p2 = ph + (1.0f - pw);
+        if (p2 >= 1.0f) p2 -= 1.0f;
+        const float sqRaw = (ph < pw ? 1.0f : -1.0f);
+        const float plsVal = sqRaw + polyBlep(ph, dt) - polyBlep(p2, dt);
+
+        outSin[i] = sinVal * 5.0f;
+        outTri[i] = triVal * 5.0f;
+        outSaw[i] = sawVal * 5.0f;
+        outPls[i] = plsVal * 5.0f;
+    }
+
+    st[0] = ph;
+    st[1] = dPh;
+    st[2] = prevSyncHigh ? 1.0f : 0.0f;
+
+    if (pitchIn) env->ReleaseFloatArrayElements(pitchArr, pitchIn, JNI_ABORT);
+    if (fmIn) env->ReleaseFloatArrayElements(fmArr, fmIn, JNI_ABORT);
+    if (pwmIn) env->ReleaseFloatArrayElements(pwmArr, pwmIn, JNI_ABORT);
+    if (syncIn) env->ReleaseFloatArrayElements(syncArr, syncIn, JNI_ABORT);
+    env->ReleaseFloatArrayElements(outSinArr, outSin, 0);
+    env->ReleaseFloatArrayElements(outTriArr, outTri, 0);
+    env->ReleaseFloatArrayElements(outSawArr, outSaw, 0);
+    env->ReleaseFloatArrayElements(outPlsArr, outPls, 0);
+    env->ReleaseFloatArrayElements(stateArr, st, 0);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeStereoDelayBlock(
+    JNIEnv* env, jobject /*thiz*/,
+    jfloatArray inLArr, jfloatArray inRArr,
+    jfloatArray timeCvArr, jboolean hasTimeCv,
+    jfloatArray fbCvArr, jboolean hasFbCv,
+    jfloatArray outLArr, jfloatArray outRArr,
+    jfloatArray bufLArr, jfloatArray bufRArr,
+    jfloatArray stateArr,
+    jfloat baseTimeL, jfloat baseTimeR, jfloat baseFb, jfloat pingPong,
+    jfloat dampHz, jfloat mix, jfloat syncedMs, jfloat sampleRate, jint count
+) {
+    if (!env || !inLArr || !inRArr || !outLArr || !outRArr ||
+        !bufLArr || !bufRArr || !stateArr || count <= 0) return;
+    if (env->GetArrayLength(stateArr) < 5) return;
+    const int maxSamples = std::min(env->GetArrayLength(bufLArr), env->GetArrayLength(bufRArr));
+    if (maxSamples < 16) return;
+
+    jint safeCount = std::min<jint>(
+        count,
+        std::min({
+            env->GetArrayLength(inLArr),
+            env->GetArrayLength(inRArr),
+            env->GetArrayLength(outLArr),
+            env->GetArrayLength(outRArr)
+        })
+    );
+    const bool useTimeCv = (hasTimeCv == JNI_TRUE) && (timeCvArr != nullptr);
+    const bool useFbCv = (hasFbCv == JNI_TRUE) && (fbCvArr != nullptr);
+    if (useTimeCv) safeCount = std::min<jint>(safeCount, env->GetArrayLength(timeCvArr));
+    if (useFbCv) safeCount = std::min<jint>(safeCount, env->GetArrayLength(fbCvArr));
+    if (safeCount <= 0) return;
+
+    jfloat* inL = env->GetFloatArrayElements(inLArr, nullptr);
+    jfloat* inR = env->GetFloatArrayElements(inRArr, nullptr);
+    jfloat* timeCv = useTimeCv ? env->GetFloatArrayElements(timeCvArr, nullptr) : nullptr;
+    jfloat* fbCv = useFbCv ? env->GetFloatArrayElements(fbCvArr, nullptr) : nullptr;
+    jfloat* outL = env->GetFloatArrayElements(outLArr, nullptr);
+    jfloat* outR = env->GetFloatArrayElements(outRArr, nullptr);
+    jfloat* bufL = env->GetFloatArrayElements(bufLArr, nullptr);
+    jfloat* bufR = env->GetFloatArrayElements(bufRArr, nullptr);
+    jfloat* st = env->GetFloatArrayElements(stateArr, nullptr);
+
+    if (!inL || !inR || !outL || !outR || !bufL || !bufR || !st) {
+        if (inL) env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+        if (inR) env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+        if (timeCv) env->ReleaseFloatArrayElements(timeCvArr, timeCv, JNI_ABORT);
+        if (fbCv) env->ReleaseFloatArrayElements(fbCvArr, fbCv, JNI_ABORT);
+        if (outL) env->ReleaseFloatArrayElements(outLArr, outL, JNI_ABORT);
+        if (outR) env->ReleaseFloatArrayElements(outRArr, outR, JNI_ABORT);
+        if (bufL) env->ReleaseFloatArrayElements(bufLArr, bufL, JNI_ABORT);
+        if (bufR) env->ReleaseFloatArrayElements(bufRArr, bufR, JNI_ABORT);
+        if (st) env->ReleaseFloatArrayElements(stateArr, st, JNI_ABORT);
+        return;
+    }
+
+    const float sr = sanitizeParam(sampleRate, 8000.0f, 192000.0f, 48000.0f);
+    const float msToSamples = sr * 0.001f;
+    const float maxDelay = static_cast<float>(maxSamples - 2);
+    const float sBaseTimeL = (syncedMs > 0.0f) ? syncedMs : sanitizeParam(baseTimeL, 5.0f, 1950.0f, 250.0f);
+    const float sBaseTimeR = (syncedMs > 0.0f) ? syncedMs * 0.75f : sanitizeParam(baseTimeR, 5.0f, 1950.0f, 375.0f);
+    const float sBaseFb = sanitizeParam(baseFb, 0.0f, 0.95f, 0.4f);
+    const float sPing = sanitizeParam(pingPong, 0.0f, 1.0f, 0.5f);
+    const float sMix = sanitizeParam(mix, 0.0f, 1.0f, 0.3f);
+    const float sDampHz = sanitizeParam(dampHz, 80.0f, sr * 0.44f, 4500.0f);
+
+    // Precompute ZDF SVF damping coefficients for the block
+    const float g = std::tan(3.14159265359f * sDampHz / sr);
+    const float k = 2.0f - 1.92f * 0.1f;
+    const float a1 = 1.0f / (1.0f + g * (g + k));
+    const float a2 = g * a1;
+    const float a3 = g * a2;
+
+    int wp = static_cast<int>(st[0]);
+    if (wp < 0 || wp >= maxSamples) wp = 0;
+    float ic1L = sanitizef(st[1]);
+    float ic2L = sanitizef(st[2]);
+    float ic1R = sanitizef(st[3]);
+    float ic2R = sanitizef(st[4]);
+
+    for (int i = 0; i < safeCount; ++i) {
+        const float cvMs = timeCv ? timeCv[i] * 60.0f : 0.0f;
+        const float tL = std::clamp(sBaseTimeL + cvMs, 5.0f, 1950.0f);
+        const float tR = std::clamp(sBaseTimeR + cvMs, 5.0f, 1950.0f);
+        const float fb = std::clamp(sBaseFb + (fbCv ? fbCv[i] * 0.1f : 0.0f), 0.0f, 0.95f);
+
+        const float dL = std::clamp(tL * msToSamples, 1.0f, maxDelay);
+        const float dR = std::clamp(tR * msToSamples, 1.0f, maxDelay);
+
+        float pL = static_cast<float>(wp) - dL;
+        if (pL < 0.0f) pL += static_cast<float>(maxSamples);
+        const int i0L = static_cast<int>(pL);
+        const int i1L = (i0L + 1 >= maxSamples) ? 0 : (i0L + 1);
+        const float tapL = bufL[i0L] + (bufL[i1L] - bufL[i0L]) * (pL - static_cast<float>(i0L));
+
+        float pR = static_cast<float>(wp) - dR;
+        if (pR < 0.0f) pR += static_cast<float>(maxSamples);
+        const int i0R = static_cast<int>(pR);
+        const int i1R = (i0R + 1 >= maxSamples) ? 0 : (i0R + 1);
+        const float tapR = bufR[i0R] + (bufR[i1R] - bufR[i0R]) * (pR - static_cast<float>(i0R));
+
+        // ZDF SVF LPF damping L
+        const float v3L = sanitizef(tapL) - ic2L;
+        const float v1L = a1 * ic1L + a2 * v3L;
+        const float v2L = ic2L + a2 * ic1L + a3 * v3L;
+        ic1L = sanitizef(2.0f * v1L - ic1L);
+        ic2L = sanitizef(2.0f * v2L - ic2L);
+        const float fL = v2L;
+
+        // ZDF SVF LPF damping R
+        const float v3R = sanitizef(tapR) - ic2R;
+        const float v1R = a1 * ic1R + a2 * v3R;
+        const float v2R = ic2R + a2 * ic1R + a3 * v3R;
+        ic1R = sanitizef(2.0f * v1R - ic1R);
+        ic2R = sanitizef(2.0f * v2R - ic2R);
+        const float fR = v2R;
+
+        const float iL = sanitizef(inL[i]);
+        const float iR = sanitizef(inR[i]);
+        const float fbL = (fL + (fR - fL) * sPing) * fb;
+        const float fbR = (fR + (fL - fR) * sPing) * fb;
+
+        bufL[wp] = 5.0f * std::tanh(sanitizef(iL + fbL) * 0.2f);
+        bufR[wp] = 5.0f * std::tanh(sanitizef(iR + fbR) * 0.2f);
+        if (++wp >= maxSamples) wp = 0;
+
+        outL[i] = iL + (fL - iL) * sMix;
+        outR[i] = iR + (fR - iR) * sMix;
+    }
+
+    st[0] = static_cast<float>(wp);
+    st[1] = ic1L;
+    st[2] = ic2L;
+    st[3] = ic1R;
+    st[4] = ic2R;
+
+    env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+    env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+    if (timeCv) env->ReleaseFloatArrayElements(timeCvArr, timeCv, JNI_ABORT);
+    if (fbCv) env->ReleaseFloatArrayElements(fbCvArr, fbCv, JNI_ABORT);
+    env->ReleaseFloatArrayElements(outLArr, outL, 0);
+    env->ReleaseFloatArrayElements(outRArr, outR, 0);
+    env->ReleaseFloatArrayElements(bufLArr, bufL, 0);
+    env->ReleaseFloatArrayElements(bufRArr, bufR, 0);
+    env->ReleaseFloatArrayElements(stateArr, st, 0);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeShimmerFdnBlock(
+    JNIEnv* env, jobject /*thiz*/,
+    jfloatArray inLArr, jfloatArray inRArr,
+    jfloatArray shimCvArr, jboolean hasShimCv,
+    jfloatArray outLArr, jfloatArray outRArr,
+    jfloatArray lineBufArr, jintArray writeIdxArr,
+    jfloatArray svfStateArr, jfloatArray shimmerBufArr,
+    jfloatArray scalarStateArr,
+    jfloat decay, jfloat baseShim, jfloat modAmt, jfloat dampHz, jfloat mix,
+    jfloat sampleRate, jint count
+) {
+    if (!env || !inLArr || !inRArr || !outLArr || !outRArr ||
+        !lineBufArr || !writeIdxArr || !svfStateArr || !shimmerBufArr || !scalarStateArr || count <= 0) {
+        return;
+    }
+
+    static constexpr int kLineLens[4] = {1789, 2347, 3109, 3917};
+    static constexpr int kLineOffs[4] = {0, 1789, 4136, 7245};
+    static constexpr int kTotalLines  = 7245 + 3917;
+    const int shimSize = env->GetArrayLength(shimmerBufArr);
+
+    if (env->GetArrayLength(lineBufArr) < kTotalLines ||
+        env->GetArrayLength(writeIdxArr) < 4 ||
+        env->GetArrayLength(svfStateArr) < 8 ||
+        env->GetArrayLength(scalarStateArr) < 3 ||
+        shimSize < 64) {
+        return;
+    }
+
+    jint safeCount = std::min<jint>(
+        count,
+        std::min({
+            env->GetArrayLength(inLArr),
+            env->GetArrayLength(inRArr),
+            env->GetArrayLength(outLArr),
+            env->GetArrayLength(outRArr)
+        })
+    );
+    const bool useShimCv = (hasShimCv == JNI_TRUE) && (shimCvArr != nullptr);
+    if (useShimCv) safeCount = std::min<jint>(safeCount, env->GetArrayLength(shimCvArr));
+    if (safeCount <= 0) return;
+
+    jfloat* inL = env->GetFloatArrayElements(inLArr, nullptr);
+    jfloat* inR = env->GetFloatArrayElements(inRArr, nullptr);
+    jfloat* shimCv = useShimCv ? env->GetFloatArrayElements(shimCvArr, nullptr) : nullptr;
+    jfloat* outL = env->GetFloatArrayElements(outLArr, nullptr);
+    jfloat* outR = env->GetFloatArrayElements(outRArr, nullptr);
+    jfloat* lineBuf = env->GetFloatArrayElements(lineBufArr, nullptr);
+    jint* writeIdx = env->GetIntArrayElements(writeIdxArr, nullptr);
+    jfloat* svfSt = env->GetFloatArrayElements(svfStateArr, nullptr);
+    jfloat* shimBuf = env->GetFloatArrayElements(shimmerBufArr, nullptr);
+    jfloat* scalars = env->GetFloatArrayElements(scalarStateArr, nullptr);
+
+    if (!inL || !inR || !outL || !outR || !lineBuf || !writeIdx || !svfSt || !shimBuf || !scalars) {
+        if (inL) env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+        if (inR) env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+        if (shimCv) env->ReleaseFloatArrayElements(shimCvArr, shimCv, JNI_ABORT);
+        if (outL) env->ReleaseFloatArrayElements(outLArr, outL, JNI_ABORT);
+        if (outR) env->ReleaseFloatArrayElements(outRArr, outR, JNI_ABORT);
+        if (lineBuf) env->ReleaseFloatArrayElements(lineBufArr, lineBuf, JNI_ABORT);
+        if (writeIdx) env->ReleaseIntArrayElements(writeIdxArr, writeIdx, JNI_ABORT);
+        if (svfSt) env->ReleaseFloatArrayElements(svfStateArr, svfSt, JNI_ABORT);
+        if (shimBuf) env->ReleaseFloatArrayElements(shimmerBufArr, shimBuf, JNI_ABORT);
+        if (scalars) env->ReleaseFloatArrayElements(scalarStateArr, scalars, JNI_ABORT);
+        return;
+    }
+
+    static constexpr float kTwoPi = 6.283185307179586f;
+    const float sr = sanitizeParam(sampleRate, 8000.0f, 192000.0f, 48000.0f);
+    const float sDecay = sanitizeParam(decay, 0.15f, 0.985f, 0.85f);
+    const float sBaseShim = sanitizeParam(baseShim, 0.0f, 0.85f, 0.3f);
+    const float sModAmt = sanitizeParam(modAmt, 0.0f, 2.0f, 0.5f);
+    const float sDampHz = sanitizeParam(dampHz, 80.0f, sr * 0.44f, 4500.0f);
+    const float sMix = sanitizeParam(mix, 0.0f, 1.0f, 0.35f);
+
+    const float g = std::tan(3.14159265359f * sDampHz / sr);
+    const float k = 2.0f - 1.92f * 0.1f;
+    const float a1 = 1.0f / (1.0f + g * (g + k));
+    const float a2 = g * a1;
+    const float a3 = g * a2;
+
+    int shimWrite = static_cast<int>(scalars[0]);
+    if (shimWrite < 0 || shimWrite >= shimSize) shimWrite = 0;
+    float shimReadA = scalars[1];
+    if (!std::isfinite(shimReadA) || shimReadA < 0.0f || shimReadA >= static_cast<float>(shimSize)) shimReadA = 0.0f;
+    float modPhase = scalars[2];
+    if (!std::isfinite(modPhase) || modPhase < 0.0f || modPhase >= 1.0f) modPhase = 0.0f;
+
+    const float modInc = 0.65f / sr;
+    const float fShimSize = static_cast<float>(shimSize);
+    const float halfShimSize = fShimSize * 0.5f;
+    const float invShimSize = 1.0f / fShimSize;
+
+    for (int i = 0; i < safeCount; ++i) {
+        modPhase += modInc;
+        if (modPhase >= 1.0f) modPhase -= 1.0f;
+        const float lfo = std::sin(modPhase * kTwoPi) * 18.0f * sModAmt;
+
+        const float iL = sanitizef(inL[i]);
+        const float iR = sanitizef(inR[i]);
+
+        float t[4];
+        for (int idx = 0; idx < 4; ++idx) {
+            const int len = kLineLens[idx];
+            const float fLen = static_cast<float>(len);
+            float* line = lineBuf + kLineOffs[idx];
+            const float sign = (idx % 2 == 0) ? 1.0f : -1.0f;
+            float readPos = static_cast<float>(writeIdx[idx]) + 24.0f + lfo * sign;
+            while (readPos < 0.0f) readPos += fLen;
+            while (readPos >= fLen) readPos -= fLen;
+            const int i0 = static_cast<int>(readPos);
+            const int i1 = (i0 + 1 >= len) ? 0 : (i0 + 1);
+            const float raw = line[i0] + (line[i1] - line[i0]) * (readPos - static_cast<float>(i0));
+
+            const float ic1 = svfSt[idx * 2];
+            const float ic2 = svfSt[idx * 2 + 1];
+            const float v3 = sanitizef(raw) - ic2;
+            const float v1 = a1 * ic1 + a2 * v3;
+            const float v2 = ic2 + a2 * ic1 + a3 * v3;
+            svfSt[idx * 2] = sanitizef(2.0f * v1 - ic1);
+            svfSt[idx * 2 + 1] = sanitizef(2.0f * v2 - ic2);
+            t[idx] = v2;
+        }
+
+        const float tankMix = (t[0] + t[1] + t[2] + t[3]) * 0.25f;
+        shimBuf[shimWrite] = tankMix;
+        if (++shimWrite >= shimSize) shimWrite = 0;
+        shimReadA += 2.0f;
+        if (shimReadA >= fShimSize) shimReadA -= fShimSize;
+        float shimReadB = shimReadA + halfShimSize;
+        if (shimReadB >= fShimSize) shimReadB -= fShimSize;
+        const float phase01 = shimReadA * invShimSize;
+        const float wA = 0.5f * (1.0f - std::sin((phase01 + 0.25f) * kTwoPi));
+        const float shimSample = shimBuf[static_cast<int>(shimReadA)] * wA + shimBuf[static_cast<int>(shimReadB)] * (1.0f - wA);
+        const float effShim = std::clamp(sBaseShim + (shimCv ? shimCv[i] * 0.15f : 0.0f), 0.0f, 0.85f);
+
+        const float fb0 = (t[0] + t[1] + t[2] + t[3]) * 0.5f * sDecay;
+        const float fb1 = (t[0] - t[1] + t[2] - t[3]) * 0.5f * sDecay;
+        const float fb2 = (t[0] + t[1] - t[2] - t[3]) * 0.5f * sDecay;
+        const float fb3 = (t[0] - t[1] - t[2] + t[3]) * 0.5f * sDecay;
+
+        const float shimInj = shimSample * effShim * 0.45f;
+        lineBuf[kLineOffs[0] + writeIdx[0]] = 5.0f * std::tanh(sanitizef(iL * 0.4f + fb0 + shimInj) * 0.2f);
+        lineBuf[kLineOffs[1] + writeIdx[1]] = 5.0f * std::tanh(sanitizef(iR * 0.4f + fb1 + shimInj) * 0.2f);
+        lineBuf[kLineOffs[2] + writeIdx[2]] = 5.0f * std::tanh(sanitizef(iL * 0.4f + fb2 - shimInj) * 0.2f);
+        lineBuf[kLineOffs[3] + writeIdx[3]] = 5.0f * std::tanh(sanitizef(iR * 0.4f + fb3 - shimInj) * 0.2f);
+        for (int idx = 0; idx < 4; ++idx) {
+            if (++writeIdx[idx] >= kLineLens[idx]) writeIdx[idx] = 0;
+        }
+
+        const float wetL = 5.0f * std::tanh(sanitizef((t[0] + t[2]) * 0.7f) * 0.2f);
+        const float wetR = 5.0f * std::tanh(sanitizef((t[1] + t[3]) * 0.7f) * 0.2f);
+        outL[i] = iL + (wetL - iL) * sMix;
+        outR[i] = iR + (wetR - iR) * sMix;
+    }
+
+    scalars[0] = static_cast<float>(shimWrite);
+    scalars[1] = shimReadA;
+    scalars[2] = modPhase;
+
+    env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+    env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+    if (shimCv) env->ReleaseFloatArrayElements(shimCvArr, shimCv, JNI_ABORT);
+    env->ReleaseFloatArrayElements(outLArr, outL, 0);
+    env->ReleaseFloatArrayElements(outRArr, outR, 0);
+    env->ReleaseFloatArrayElements(lineBufArr, lineBuf, 0);
+    env->ReleaseIntArrayElements(writeIdxArr, writeIdx, 0);
+    env->ReleaseFloatArrayElements(svfStateArr, svfSt, 0);
+    env->ReleaseFloatArrayElements(shimmerBufArr, shimBuf, 0);
+    env->ReleaseFloatArrayElements(scalarStateArr, scalars, 0);
+}
+
 } // extern "C"

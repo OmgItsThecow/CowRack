@@ -102,6 +102,7 @@ class FxDly1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DLY1) 
     private var syncedMs = -1f
     private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
     private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
+    private val nativeState5 = FloatArray(5)
 
     override fun process(ctx: DspContext) {
         val baseTimeL = p(0)
@@ -120,8 +121,10 @@ class FxDly1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DLY1) 
         val timeCv = inBuf(2); val fbCv = inBuf(3); val clkIn = inBuf(4)
         val outL = outBuf(0); val outR = outBuf(1)
 
-        for (i in 0 until DspMath.BLOCK_SIZE) {
-            if (inputConnected[4]) {
+        if (!inputConnected[4]) {
+            syncedMs = -1f
+        } else {
+            for (i in 0 until DspMath.BLOCK_SIZE) {
                 samplesSinceClk += 1f
                 val c = clkIn[i] > 1.5f
                 if (c && !prevClk && samplesSinceClk in 600f..90_000f) {
@@ -129,9 +132,21 @@ class FxDly1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_DLY1) 
                     samplesSinceClk = 0f
                 }
                 prevClk = c
-            } else {
-                syncedMs = -1f
             }
+        }
+
+        if (NativeAudioBridge.stereoDelayBlock(
+                inL, inR, timeCv, inputConnected[2], fbCv, inputConnected[3],
+                outL, outR, bufL, bufR, nativeState5,
+                baseTimeL, baseTimeR, baseFb, pingPong, dampHz, mix, syncedMs,
+                DspMath.SAMPLE_RATE, DspMath.BLOCK_SIZE
+            )
+        ) {
+            writePos = nativeState5[0].toInt()
+            return
+        }
+
+        for (i in 0 until DspMath.BLOCK_SIZE) {
 
             val cvMs = if (inputConnected[2]) timeCv[i] * 60f else 0f
             val tL = ((if (syncedMs > 0f) syncedMs else baseTimeL) + cvMs).coerceIn(5f, 1950f)
@@ -431,11 +446,15 @@ class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) 
 
 class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) {
     // Modulated 4-line Hadamard FDN + octave shimmer pitch-doubler
+    // Flat contiguous buffers allow zero-copy native C++ processing via NativeAudioBridge.shimmerFdnBlock.
     private val lineLens = intArrayOf(1789, 2347, 3109, 3917)
-    private val lines = Array(4) { FloatArray(lineLens[it]) }
+    private val lineOffs = intArrayOf(0, 1789, 4136, 7245)
+    private val lineBuf = FloatArray(7245 + 3917)
     private val writeIdx = IntArray(4)
     private val svfs = Array(4) { ZdfSvf() }
+    private val svfState = FloatArray(8)
     private val shimmerBuf = FloatArray(4096)
+    private val scalarState = FloatArray(3)
     private var shimWrite = 0
     private var shimReadA = 0f
     private var modPhase = 0f
@@ -459,6 +478,22 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
         val shimCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
+        scalarState[0] = shimWrite.toFloat()
+        scalarState[1] = shimReadA
+        scalarState[2] = modPhase
+        if (NativeAudioBridge.shimmerFdnBlock(
+                inL, inR, shimCv, inputConnected[2], outL, outR,
+                lineBuf, writeIdx, svfState, shimmerBuf, scalarState,
+                decay, baseShim, modAmt, dampHz, mix,
+                DspMath.SAMPLE_RATE, DspMath.BLOCK_SIZE
+            )
+        ) {
+            shimWrite = scalarState[0].toInt()
+            shimReadA = scalarState[1]
+            modPhase = scalarState[2]
+            return
+        }
+
         for (i in 0 until DspMath.BLOCK_SIZE) {
             modPhase += 0.65f / DspMath.SAMPLE_RATE
             if (modPhase >= 1f) modPhase -= 1f
@@ -469,10 +504,13 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
 
             for (k in 0..3) {
                 val len = lineLens[k]
-                val readPos = (writeIdx[k] - len + 24 + lfo * (if (k % 2 == 0) 1f else -1f) + len * 2) % len
-                val idx0 = readPos.toInt() % len
-                val idx1 = (idx0 + 1) % len
-                val raw = DspMath.lerp(lines[k][idx0], lines[k][idx1], readPos - idx0)
+                val off = lineOffs[k]
+                var readPos = writeIdx[k] + 24f + lfo * (if (k % 2 == 0) 1f else -1f)
+                while (readPos < 0f) readPos += len
+                while (readPos >= len) readPos -= len
+                val idx0 = readPos.toInt()
+                val idx1 = if (idx0 + 1 >= len) 0 else idx0 + 1
+                val raw = DspMath.lerp(lineBuf[off + idx0], lineBuf[off + idx1], readPos - idx0)
                 svfs[k].process(raw, dampHz, 0.1f)
                 t[k] = svfs[k].lp
             }
@@ -480,9 +518,11 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
             // Shimmer octave-up dual-head crossfade read
             val tankMix = (t[0] + t[1] + t[2] + t[3]) * 0.25f
             shimmerBuf[shimWrite] = tankMix
-            shimWrite = (shimWrite + 1) % shimmerBuf.size
-            shimReadA = (shimReadA + 2f) % shimmerBuf.size
-            val shimReadB = (shimReadA + shimmerBuf.size * 0.5f) % shimmerBuf.size
+            if (++shimWrite >= shimmerBuf.size) shimWrite = 0
+            shimReadA += 2f
+            if (shimReadA >= shimmerBuf.size) shimReadA -= shimmerBuf.size
+            var shimReadB = shimReadA + shimmerBuf.size * 0.5f
+            if (shimReadB >= shimmerBuf.size) shimReadB -= shimmerBuf.size
             val phase01 = shimReadA / shimmerBuf.size
             val wA = 0.5f * (1f - DspMath.fastSin01(phase01 + 0.25f))
             val shimSample = shimmerBuf[shimReadA.toInt()] * wA + shimmerBuf[shimReadB.toInt()] * (1f - wA)
@@ -495,11 +535,15 @@ class FxRvb2Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB2) 
             val fb3 = (t[0] - t[1] - t[2] + t[3]) * 0.5f * decay
 
             val shimInj = shimSample * effShim * 0.45f
-            lines[0][writeIdx[0]] = DspMath.softClip5V(iL * 0.4f + fb0 + shimInj)
-            lines[1][writeIdx[1]] = DspMath.softClip5V(iR * 0.4f + fb1 + shimInj)
-            lines[2][writeIdx[2]] = DspMath.softClip5V(iL * 0.4f + fb2 - shimInj)
-            lines[3][writeIdx[3]] = DspMath.softClip5V(iR * 0.4f + fb3 - shimInj)
-            for (k in 0..3) writeIdx[k] = (writeIdx[k] + 1) % lineLens[k]
+            lineBuf[lineOffs[0] + writeIdx[0]] = DspMath.softClip5V(iL * 0.4f + fb0 + shimInj)
+            lineBuf[lineOffs[1] + writeIdx[1]] = DspMath.softClip5V(iR * 0.4f + fb1 + shimInj)
+            lineBuf[lineOffs[2] + writeIdx[2]] = DspMath.softClip5V(iL * 0.4f + fb2 - shimInj)
+            lineBuf[lineOffs[3] + writeIdx[3]] = DspMath.softClip5V(iR * 0.4f + fb3 - shimInj)
+            for (k in 0..3) {
+                var w = writeIdx[k] + 1
+                if (w >= lineLens[k]) w = 0
+                writeIdx[k] = w
+            }
 
             val wetL = (t[0] + t[2]) * 0.7f
             val wetR = (t[1] + t[3]) * 0.7f

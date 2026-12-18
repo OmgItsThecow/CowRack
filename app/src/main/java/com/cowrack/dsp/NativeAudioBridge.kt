@@ -236,6 +236,109 @@ object NativeAudioBridge {
         count: Int
     )
 
+    fun vcoVoiceBlock(
+        pitchBuf: FloatArray,
+        hasPitch: Boolean,
+        fmBuf: FloatArray,
+        hasFm: Boolean,
+        pwmBuf: FloatArray,
+        hasPwm: Boolean,
+        syncBuf: FloatArray,
+        hasSync: Boolean,
+        outSin: FloatArray,
+        outTri: FloatArray,
+        outSaw: FloatArray,
+        outPls: FloatArray,
+        state3: FloatArray,
+        baseSemiOffset: Float,
+        fmAmt: Float,
+        basePw: Float,
+        pwmAmt: Float,
+        driftAmt: Float,
+        sampleRate: Float,
+        count: Int
+    ): Boolean {
+        if (!isNativeAvailable || state3.size < 3 || count <= 0) return false
+        return try {
+            nativeVcoVoiceBlock(
+                pitchBuf, hasPitch, fmBuf, hasFm, pwmBuf, hasPwm, syncBuf, hasSync,
+                outSin, outTri, outSaw, outPls, state3,
+                baseSemiOffset, fmAmt, basePw, pwmAmt, driftAmt, sampleRate, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun stereoDelayBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        timeCv: FloatArray,
+        hasTimeCv: Boolean,
+        fbCv: FloatArray,
+        hasFbCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        bufL: FloatArray,
+        bufR: FloatArray,
+        state5: FloatArray,
+        baseTimeL: Float,
+        baseTimeR: Float,
+        baseFb: Float,
+        pingPong: Float,
+        dampHz: Float,
+        mix: Float,
+        syncedMs: Float,
+        sampleRate: Float,
+        count: Int
+    ): Boolean {
+        if (!isNativeAvailable || state5.size < 5 || count <= 0) return false
+        return try {
+            nativeStereoDelayBlock(
+                inL, inR, timeCv, hasTimeCv, fbCv, hasFbCv,
+                outL, outR, bufL, bufR, state5,
+                baseTimeL, baseTimeR, baseFb, pingPong, dampHz, mix, syncedMs, sampleRate, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun shimmerFdnBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        shimCv: FloatArray,
+        hasShimCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        lineBuf: FloatArray,
+        writeIdx: IntArray,
+        svfState: FloatArray,
+        shimmerBuf: FloatArray,
+        scalarState: FloatArray,
+        decay: Float,
+        baseShim: Float,
+        modAmt: Float,
+        dampHz: Float,
+        mix: Float,
+        sampleRate: Float,
+        count: Int
+    ): Boolean {
+        if (!isNativeAvailable || count <= 0) return false
+        return try {
+            nativeShimmerFdnBlock(
+                inL, inR, shimCv, hasShimCv, outL, outR,
+                lineBuf, writeIdx, svfState, shimmerBuf, scalarState,
+                decay, baseShim, modAmt, dampHz, mix, sampleRate, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private external fun nativeFreeverbBlock(
         inL: FloatArray,
         inR: FloatArray,
@@ -252,6 +355,73 @@ object NativeAudioBridge {
         damp: Float,
         width: Float,
         mix: Float,
+        count: Int
+    )
+
+    private external fun nativeVcoVoiceBlock(
+        pitchBuf: FloatArray,
+        hasPitch: Boolean,
+        fmBuf: FloatArray,
+        hasFm: Boolean,
+        pwmBuf: FloatArray,
+        hasPwm: Boolean,
+        syncBuf: FloatArray,
+        hasSync: Boolean,
+        outSin: FloatArray,
+        outTri: FloatArray,
+        outSaw: FloatArray,
+        outPls: FloatArray,
+        state3: FloatArray,
+        baseSemiOffset: Float,
+        fmAmt: Float,
+        basePw: Float,
+        pwmAmt: Float,
+        driftAmt: Float,
+        sampleRate: Float,
+        count: Int
+    )
+
+    private external fun nativeStereoDelayBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        timeCv: FloatArray,
+        hasTimeCv: Boolean,
+        fbCv: FloatArray,
+        hasFbCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        bufL: FloatArray,
+        bufR: FloatArray,
+        state5: FloatArray,
+        baseTimeL: Float,
+        baseTimeR: Float,
+        baseFb: Float,
+        pingPong: Float,
+        dampHz: Float,
+        mix: Float,
+        syncedMs: Float,
+        sampleRate: Float,
+        count: Int
+    )
+
+    private external fun nativeShimmerFdnBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        shimCv: FloatArray,
+        hasShimCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        lineBuf: FloatArray,
+        writeIdx: IntArray,
+        svfState: FloatArray,
+        shimmerBuf: FloatArray,
+        scalarState: FloatArray,
+        decay: Float,
+        baseShim: Float,
+        modAmt: Float,
+        dampHz: Float,
+        mix: Float,
+        sampleRate: Float,
         count: Int
     )
 }
