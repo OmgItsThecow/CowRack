@@ -65,3 +65,38 @@ jobs:
           ### Latest Changes
           ${COMMIT_MSG}" \
             --latest
+
+  windows-desktop:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Build Windows installer (MSI + EXE)
+        shell: bash
+        run: gradle :desktop:packageMsi :desktop:packageExe -PappVersionName="2.0.${{ github.run_number }}" --no-daemon
+
+      - name: Attach installers to the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: "2.0.${{ github.run_number }}"
+        run: |
+          for f in desktop/build/compose/binaries/main/msi/*.msi desktop/build/compose/binaries/main/exe/*.exe; do
+            ext="${f##*.}"
+            cp "$f" "CowRack-Modular-Synth-Windows-v${VER}.${ext}"
+            gh release upload "v${VER}" "CowRack-Modular-Synth-Windows-v${VER}.${ext}" --clobber
+          done

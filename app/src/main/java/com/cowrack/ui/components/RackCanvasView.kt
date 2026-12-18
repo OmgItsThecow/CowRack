@@ -1,6 +1,5 @@
 package com.cowrack.ui.components
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -59,7 +58,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -154,11 +152,10 @@ fun RackCanvasView(
     var pendingPatchPort by remember { mutableStateOf<PortRef?>(null) }
 
     val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
     val isPortrait = if (viewportSize.width > 0 && viewportSize.height > 0) {
         viewportSize.height > viewportSize.width
     } else {
-        configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        false
     }
     val portraitMaxRowDp = if (viewportSize.width > 0) {
         val vpWidthDp = with(density) { viewportSize.width.toDp().value }
@@ -186,7 +183,7 @@ fun RackCanvasView(
     }
 
     // Build unified Eurorack display rails (104 HP per row, consistent across portrait and landscape)
-    val maxRowHp = com.cowrack.viewmodel.RackViewModel.MAX_ROW_HP
+    val maxRowHp = com.cowrack.model.RackLimits.MAX_ROW_HP
     val displayRails: List<DisplayRail> = remember(patch.modules, patch.rowCount) {
         val rails = ArrayList<DisplayRail>(patch.rowCount)
         for (rowIdx in 0 until patch.rowCount) {

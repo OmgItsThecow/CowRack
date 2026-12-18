@@ -92,3 +92,9 @@ data class PortRef(
     val direction: PortDirection,
     val kind: SignalKind
 )
+
+/** Eurorack rack geometry limits shared by every platform. */
+object RackLimits {
+    const val MAX_ROW_HP = 104
+    const val MAX_ROWS = 8
+}

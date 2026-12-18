@@ -57,3 +57,6 @@ The signed debug APK (containing `libcowrack_native.so` and `liboboe.so` across 
 ## License
 
 Copyright (C) 2026 **OmgItsThecow** — Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [`LICENSE`](LICENSE).
+
+## Desktop (Windows)
+The `desktop` module is a Compose Multiplatform app sharing the model, DSP and rack UI with Android. Run with `gradle :desktop:run`; installers (MSI/EXE) are attached to each GitHub Release.
