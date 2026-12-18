@@ -325,17 +325,22 @@ class FxPhaseDsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_PHASE
 
 class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) {
     // Freeverb-inspired 4 stereo parallel combs + 2 series all-passes scaled to 48 kHz
+    // Flat contiguous buffers allow zero-copy native C++ processing via NativeAudioBridge.freeverbBlock.
     private val combLensL = intArrayOf(1213, 1291, 1399, 1487)
     private val combLensR = intArrayOf(1237, 1319, 1423, 1511)
-    private val combsL = Array(4) { FloatArray(combLensL[it]) }
-    private val combsR = Array(4) { FloatArray(combLensR[it]) }
-    private val combPosL = IntArray(4); private val combPosR = IntArray(4)
-    private val combFiltL = FloatArray(4); private val combFiltR = FloatArray(4)
+    private val combOffL = intArrayOf(0, 1213, 2504, 3903)
+    private val combOffR = intArrayOf(5390, 6627, 7946, 9369)
+    private val combBuf = FloatArray(9369 + 1511)
+    private val combPos = IntArray(8)
+    private val combFilt = FloatArray(8)
 
-    private val apLens = intArrayOf(607, 241)
-    private val apsL = Array(2) { FloatArray(apLens[it]) }
-    private val apsR = Array(2) { FloatArray(apLens[it] + 23) }
-    private val apPosL = IntArray(2); private val apPosR = IntArray(2)
+    private val apLensL = intArrayOf(607, 241)
+    private val apLensR = intArrayOf(630, 264)
+    private val apOffL = intArrayOf(0, 607)
+    private val apOffR = intArrayOf(848, 1478)
+    private val apBuf = FloatArray(1478 + 264)
+    private val apPos = IntArray(4)
+
     private val scratchL = FloatArray(DspMath.BLOCK_SIZE)
     private val scratchR = FloatArray(DspMath.BLOCK_SIZE)
 
@@ -354,6 +359,18 @@ class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) 
         val sizeCv = inBuf(2)
         val outL = outBuf(0); val outR = outBuf(1)
 
+        if (NativeAudioBridge.freeverbBlock(
+                inL, inR, sizeCv, inputConnected[2], outL, outR,
+                combBuf, combPos, combFilt, apBuf, apPos,
+                baseSize, damp, width, mix, DspMath.BLOCK_SIZE
+            )
+        ) {
+            return
+        }
+
+        val oneMinusDamp = 1f - damp
+        val wet1 = width * 0.5f + 0.5f
+        val wet2 = (1f - width) * 0.5f
         for (i in 0 until DspMath.BLOCK_SIZE) {
             val fb = (baseSize + if (inputConnected[2]) sizeCv[i] * 0.08f else 0f).coerceIn(0.1f, 0.96f)
             val iL = DspMath.sanitize(inL[i])
@@ -362,40 +379,48 @@ class FxRvb1Dsp(instanceId: String) : DspModule(instanceId, ModuleType.FX_RVB1) 
 
             var sumL = 0f; var sumR = 0f
             for (c in 0..3) {
-                val pL = combPosL[c]
-                val outCL = combsL[c][pL]
-                combFiltL[c] = outCL * (1f - damp) + combFiltL[c] * damp
-                combsL[c][pL] = DspMath.sanitize(monoIn + combFiltL[c] * fb)
-                combPosL[c] = (pL + 1) % combLensL[c]
+                var pL = combPos[c]
+                val oL = combOffL[c]
+                val outCL = combBuf[oL + pL]
+                val fL = outCL * oneMinusDamp + combFilt[c] * damp
+                combFilt[c] = fL
+                combBuf[oL + pL] = DspMath.sanitize(monoIn + fL * fb)
+                if (++pL >= combLensL[c]) pL = 0
+                combPos[c] = pL
                 sumL += outCL
 
-                val pR = combPosR[c]
-                val outCR = combsR[c][pR]
-                combFiltR[c] = outCR * (1f - damp) + combFiltR[c] * damp
-                combsR[c][pR] = DspMath.sanitize(monoIn + combFiltR[c] * fb)
-                combPosR[c] = (pR + 1) % combLensR[c]
+                var pR = combPos[c + 4]
+                val oR = combOffR[c]
+                val outCR = combBuf[oR + pR]
+                val fR = outCR * oneMinusDamp + combFilt[c + 4] * damp
+                combFilt[c + 4] = fR
+                combBuf[oR + pR] = DspMath.sanitize(monoIn + fR * fb)
+                if (++pR >= combLensR[c]) pR = 0
+                combPos[c + 4] = pR
                 sumR += outCR
             }
 
             var yL = sumL; var yR = sumR
             for (a in 0..1) {
-                val pL = apPosL[a]
-                val bufL = apsL[a][pL]
-                val oL = -yL + bufL
-                apsL[a][pL] = yL + bufL * 0.5f
-                apPosL[a] = (pL + 1) % apsL[a].size
-                yL = oL
+                var pL = apPos[a]
+                val oL = apOffL[a]
+                val bL = apBuf[oL + pL]
+                val outApL = -yL + bL
+                apBuf[oL + pL] = yL + bL * 0.5f
+                if (++pL >= apLensL[a]) pL = 0
+                apPos[a] = pL
+                yL = outApL
 
-                val pR = apPosR[a]
-                val bufR = apsR[a][pR]
-                val oR = -yR + bufR
-                apsR[a][pR] = yR + bufR * 0.5f
-                apPosR[a] = (pR + 1) % apsR[a].size
-                yR = oR
+                var pR = apPos[a + 2]
+                val oR = apOffR[a]
+                val bR = apBuf[oR + pR]
+                val outApR = -yR + bR
+                apBuf[oR + pR] = yR + bR * 0.5f
+                if (++pR >= apLensR[a]) pR = 0
+                apPos[a + 2] = pR
+                yR = outApR
             }
 
-            val wet1 = (width * 0.5f + 0.5f)
-            val wet2 = ((1f - width) * 0.5f)
             val stL = yL * wet1 + yR * wet2
             val stR = yR * wet1 + yL * wet2
             outL[i] = DspMath.lerp(iL, DspMath.softClip5V(stL), mix)

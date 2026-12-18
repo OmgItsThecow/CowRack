@@ -190,6 +190,37 @@ object NativeAudioBridge {
         count: Int
     )
 
+    fun freeverbBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        sizeCv: FloatArray,
+        hasSizeCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        combBuf: FloatArray,
+        combPos: IntArray,
+        combFilt: FloatArray,
+        apBuf: FloatArray,
+        apPos: IntArray,
+        baseSize: Float,
+        damp: Float,
+        width: Float,
+        mix: Float,
+        count: Int
+    ): Boolean {
+        if (!isNativeAvailable || count <= 0) return false
+        return try {
+            nativeFreeverbBlock(
+                inL, inR, sizeCv, hasSizeCv, outL, outR,
+                combBuf, combPos, combFilt, apBuf, apPos,
+                baseSize, damp, width, mix, count
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private external fun nativeSupersawBlock(
         outL: FloatArray,
         outR: FloatArray,
@@ -202,6 +233,25 @@ object NativeAudioBridge {
         detune: Float,
         gain: Float,
         sampleRate: Float,
+        count: Int
+    )
+
+    private external fun nativeFreeverbBlock(
+        inL: FloatArray,
+        inR: FloatArray,
+        sizeCv: FloatArray,
+        hasSizeCv: Boolean,
+        outL: FloatArray,
+        outR: FloatArray,
+        combBuf: FloatArray,
+        combPos: IntArray,
+        combFilt: FloatArray,
+        apBuf: FloatArray,
+        apPos: IntArray,
+        baseSize: Float,
+        damp: Float,
+        width: Float,
+        mix: Float,
         count: Int
     )
 }

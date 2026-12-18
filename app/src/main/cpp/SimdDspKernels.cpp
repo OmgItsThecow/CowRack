@@ -279,4 +279,157 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeSupersawBlock(
     env->ReleaseFloatArrayElements(detuneArr, detuneTable, JNI_ABORT);
 }
 
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeFreeverbBlock(
+    JNIEnv* env, jobject /*thiz*/,
+    jfloatArray inLArr, jfloatArray inRArr, jfloatArray sizeCvArr, jboolean hasSizeCv,
+    jfloatArray outLArr, jfloatArray outRArr,
+    jfloatArray combBufArr, jintArray combPosArr, jfloatArray combFiltArr,
+    jfloatArray apBufArr, jintArray apPosArr,
+    jfloat baseSize, jfloat damp, jfloat width, jfloat mix, jint count
+) {
+    if (!env || !inLArr || !inRArr || !outLArr || !outRArr ||
+        !combBufArr || !combPosArr || !combFiltArr || !apBufArr || !apPosArr || count <= 0) {
+        return;
+    }
+
+    static constexpr int kCombLensL[4] = {1213, 1291, 1399, 1487};
+    static constexpr int kCombLensR[4] = {1237, 1319, 1423, 1511};
+    static constexpr int kCombOffL[4]  = {0, 1213, 2504, 3903};
+    static constexpr int kCombOffR[4]  = {5390, 6627, 7946, 9369};
+    static constexpr int kTotalComb    = 9369 + 1511;
+
+    static constexpr int kApLensL[2]   = {607, 241};
+    static constexpr int kApLensR[2]   = {630, 264};
+    static constexpr int kApOffL[2]    = {0, 607};
+    static constexpr int kApOffR[2]    = {848, 1478};
+    static constexpr int kTotalAp      = 1478 + 264;
+
+    if (env->GetArrayLength(combBufArr) < kTotalComb ||
+        env->GetArrayLength(combPosArr) < 8 ||
+        env->GetArrayLength(combFiltArr) < 8 ||
+        env->GetArrayLength(apBufArr) < kTotalAp ||
+        env->GetArrayLength(apPosArr) < 4) {
+        return;
+    }
+
+    jint safeCount = std::min<jint>(
+        count,
+        std::min({
+            env->GetArrayLength(inLArr),
+            env->GetArrayLength(inRArr),
+            env->GetArrayLength(outLArr),
+            env->GetArrayLength(outRArr)
+        })
+    );
+    const bool useSizeCv = (hasSizeCv == JNI_TRUE) && (sizeCvArr != nullptr);
+    if (useSizeCv) safeCount = std::min<jint>(safeCount, env->GetArrayLength(sizeCvArr));
+    if (safeCount <= 0) return;
+
+    jfloat* inL = env->GetFloatArrayElements(inLArr, nullptr);
+    jfloat* inR = env->GetFloatArrayElements(inRArr, nullptr);
+    jfloat* sizeCv = useSizeCv ? env->GetFloatArrayElements(sizeCvArr, nullptr) : nullptr;
+    jfloat* outL = env->GetFloatArrayElements(outLArr, nullptr);
+    jfloat* outR = env->GetFloatArrayElements(outRArr, nullptr);
+    jfloat* combBuf = env->GetFloatArrayElements(combBufArr, nullptr);
+    jint* combPos = env->GetIntArrayElements(combPosArr, nullptr);
+    jfloat* combFilt = env->GetFloatArrayElements(combFiltArr, nullptr);
+    jfloat* apBuf = env->GetFloatArrayElements(apBufArr, nullptr);
+    jint* apPos = env->GetIntArrayElements(apPosArr, nullptr);
+
+    if (!inL || !inR || !outL || !outR || !combBuf || !combPos || !combFilt || !apBuf || !apPos) {
+        if (inL) env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+        if (inR) env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+        if (sizeCv) env->ReleaseFloatArrayElements(sizeCvArr, sizeCv, JNI_ABORT);
+        if (outL) env->ReleaseFloatArrayElements(outLArr, outL, JNI_ABORT);
+        if (outR) env->ReleaseFloatArrayElements(outRArr, outR, JNI_ABORT);
+        if (combBuf) env->ReleaseFloatArrayElements(combBufArr, combBuf, JNI_ABORT);
+        if (combPos) env->ReleaseIntArrayElements(combPosArr, combPos, JNI_ABORT);
+        if (combFilt) env->ReleaseFloatArrayElements(combFiltArr, combFilt, JNI_ABORT);
+        if (apBuf) env->ReleaseFloatArrayElements(apBufArr, apBuf, JNI_ABORT);
+        if (apPos) env->ReleaseIntArrayElements(apPosArr, apPos, JNI_ABORT);
+        return;
+    }
+
+    const float sBaseSize = sanitizeParam(baseSize, 0.1f, 0.96f, 0.7f);
+    const float sDamp = sanitizeParam(damp, 0.0f, 0.99f, 0.3f);
+    const float oneMinusDamp = 1.0f - sDamp;
+    const float sWidth = sanitizeParam(width, 0.0f, 1.0f, 1.0f);
+    const float sMix = sanitizeParam(mix, 0.0f, 1.0f, 0.25f);
+    const float wet1 = sWidth * 0.5f + 0.5f;
+    const float wet2 = (1.0f - sWidth) * 0.5f;
+
+    for (int i = 0; i < safeCount; ++i) {
+        const float fb = std::clamp(
+            sBaseSize + (sizeCv ? sizeCv[i] * 0.08f : 0.0f),
+            0.1f, 0.96f
+        );
+        const float iL = sanitizef(inL[i]);
+        const float iR = sanitizef(inR[i]);
+        const float monoIn = (iL + iR) * 0.35f;
+
+        float sumL = 0.0f;
+        float sumR = 0.0f;
+        for (int c = 0; c < 4; ++c) {
+            int pL = combPos[c];
+            float* cL = combBuf + kCombOffL[c];
+            const float outCL = cL[pL];
+            const float fL = outCL * oneMinusDamp + combFilt[c] * sDamp;
+            combFilt[c] = fL;
+            cL[pL] = sanitizef(monoIn + fL * fb);
+            if (++pL >= kCombLensL[c]) pL = 0;
+            combPos[c] = pL;
+            sumL += outCL;
+
+            int pR = combPos[c + 4];
+            float* cR = combBuf + kCombOffR[c];
+            const float outCR = cR[pR];
+            const float fR = outCR * oneMinusDamp + combFilt[c + 4] * sDamp;
+            combFilt[c + 4] = fR;
+            cR[pR] = sanitizef(monoIn + fR * fb);
+            if (++pR >= kCombLensR[c]) pR = 0;
+            combPos[c + 4] = pR;
+            sumR += outCR;
+        }
+
+        float yL = sumL;
+        float yR = sumR;
+        for (int a = 0; a < 2; ++a) {
+            int pL = apPos[a];
+            float* bL = apBuf + kApOffL[a];
+            const float bufL = bL[pL];
+            const float oL = -yL + bufL;
+            bL[pL] = yL + bufL * 0.5f;
+            if (++pL >= kApLensL[a]) pL = 0;
+            apPos[a] = pL;
+            yL = oL;
+
+            int pR = apPos[a + 2];
+            float* bR = apBuf + kApOffR[a];
+            const float bufR = bR[pR];
+            const float oR = -yR + bufR;
+            bR[pR] = yR + bufR * 0.5f;
+            if (++pR >= kApLensR[a]) pR = 0;
+            apPos[a + 2] = pR;
+            yR = oR;
+        }
+
+        const float stL = 5.0f * std::tanh(sanitizef(yL * wet1 + yR * wet2) * 0.2f);
+        const float stR = 5.0f * std::tanh(sanitizef(yR * wet1 + yL * wet2) * 0.2f);
+        outL[i] = iL + (stL - iL) * sMix;
+        outR[i] = iR + (stR - iR) * sMix;
+    }
+
+    env->ReleaseFloatArrayElements(inLArr, inL, JNI_ABORT);
+    env->ReleaseFloatArrayElements(inRArr, inR, JNI_ABORT);
+    if (sizeCv) env->ReleaseFloatArrayElements(sizeCvArr, sizeCv, JNI_ABORT);
+    env->ReleaseFloatArrayElements(outLArr, outL, 0);
+    env->ReleaseFloatArrayElements(outRArr, outR, 0);
+    env->ReleaseFloatArrayElements(combBufArr, combBuf, 0);
+    env->ReleaseIntArrayElements(combPosArr, combPos, 0);
+    env->ReleaseFloatArrayElements(combFiltArr, combFilt, 0);
+    env->ReleaseFloatArrayElements(apBufArr, apBuf, 0);
+    env->ReleaseIntArrayElements(apPosArr, apPos, 0);
+}
+
 } // extern "C"
