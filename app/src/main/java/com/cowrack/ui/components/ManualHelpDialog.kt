@@ -58,6 +58,37 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                 ) {
                     item {
                         GuideCard(
+                            title = "Getting Started (30-Second Tour)",
+                            body = "1. Tap PATCHES and load a factory rack, then tap RUN to hear it.\n" +
+                                "2. Tap + MODULE to add modules; drag from any jack to another jack to patch a cable.\n" +
+                                "3. Drag knobs vertically to turn them; double-tap a knob to reset it.\n" +
+                                "4. Tap a module to select it and open its focus sheet; tap TRACE, then a module, to isolate its whole signal chain.\n" +
+                                "5. Tap KEYS for the playable keyboard dock, SCENES for morph snapshots, and ? anytime to reopen this guide."
+                        )
+                    }
+                    item {
+                        GuideCard(
+                            title = "Icon Guide — Top Bar",
+                            body = "• RUN / PAUSED: start or stop the audio engine. SYNC: re-sync all clocks & sequencers.\n" +
+                                "• + MODULE: add a module. PATCHES: factory/user patch library.\n" +
+                                "• SCENES: snapshot/morph performance bar. GROUP: multi-select modules to move/duplicate/delete together.\n" +
+                                "• LINK: CowLink LAN & inter-app sync. BLE MIDI: Bluetooth/USB MIDI controllers.\n" +
+                                "• KEYS: quick keyboard performance dock. Curved arrows: undo / redo.\n" +
+                                "• Speaker: mute. PANIC: kill stuck notes/gates. ? : this manual. Update arrow: check for app updates.\n" +
+                                "• Telemetry pill: audio backend + latency, DSP CPU %, and DROP n if audio dropouts were detected."
+                        )
+                    }
+                    item {
+                        GuideCard(
+                            title = "Icon Guide — Rack Toolbar",
+                            body = "• R/C indicator + arrows: jump between rows and columns; tap the indicator to return to the top-left.\n" +
+                                "• TRACE: highlight one module's upstream/downstream signal chain and dim everything else.\n" +
+                                "• Colored dot: pick the next cable color. Cable %: cycle cable opacity.\n" +
+                                "• +ROW: add another rack row (up to 8)."
+                        )
+                    }
+                    item {
+                        GuideCard(
                             title = "Patching & Gestures",
                             body = "• Drag from ANY jack (Output -> Input OR Input -> Output) to patch a cable.\n" +
                                 "• Both 1-to-many stacked Outputs AND many-to-1 summed Inputs work seamlessly!\n" +

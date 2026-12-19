@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -226,14 +227,22 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
         if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
             vm.clearStatus()
         }
     }
 
     Scaffold(
         containerColor = CowRackColors.BgChassis,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        // Lift status messages above the bottom rack toolbar (TRACE,
+        // cable color/opacity, +ROW) so the message box never covers
+        // the button the user just tapped and may need to tap again.
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 84.dp)
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
