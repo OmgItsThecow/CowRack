@@ -163,6 +163,24 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
     var subRackName by remember { mutableStateOf("") }
     var subRackDesc by remember { mutableStateOf("") }
     var showHelp by remember { mutableStateOf(false) }
+    // Explore-first welcome: shown once, never blocks the rack. New users
+    // land on an already-patched factory rack; the card just points at RUN,
+    // PATCHES and the icon guide, then gets out of the way for good.
+    var showWelcome by remember {
+        mutableStateOf(
+            runCatching {
+                !context.getSharedPreferences("cowrack_onboarding", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("seen_welcome_v1", false)
+            }.getOrDefault(false)
+        )
+    }
+    fun dismissWelcome() {
+        showWelcome = false
+        runCatching {
+            context.getSharedPreferences("cowrack_onboarding", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("seen_welcome_v1", true).apply()
+        }
+    }
     var pendingWavImportModId by remember { mutableStateOf<String?>(null) }
     var pendingWavExportModId by remember { mutableStateOf<String?>(null) }
 
@@ -283,6 +301,72 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                 onOpenHelp = { showHelp = true },
                 onCheckUpdates = { vm.checkForUpdates(manual = true) }
             )
+
+            if (showWelcome) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CowRackColors.BgCard)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "New here? This rack is already patched — tap RUN to hear it, drag any knob, and explore. PATCHES loads other factory racks; ? explains every icon.",
+                            color = CowRackColors.TextPrimary,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "✕",
+                            color = CowRackColors.TextSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { dismissWelcome() }.padding(4.dp)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CowRackColors.Turquoise)
+                                .clickable {
+                                    vm.setPlaying(true)
+                                    dismissWelcome()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("▶ Hear it now", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CowRackColors.Amber.copy(alpha = 0.2f))
+                                .clickable {
+                                    dismissWelcome()
+                                    showPatches = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Explore patches", color = CowRackColors.Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CowRackColors.BgChassis)
+                                .clickable {
+                                    dismissWelcome()
+                                    showHelp = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Icon guide", color = CowRackColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
 
             if (state.showPerformanceBar) {
                 PerformanceMorphBar(
