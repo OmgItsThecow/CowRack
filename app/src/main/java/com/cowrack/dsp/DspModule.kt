@@ -50,7 +50,8 @@ data class EngineTelemetry(
     val moduleTelemetry: Map<String, ModuleTelemetry> = emptyMap(),
     val audioBackendInfo: String = "AudioTrack 48kHz",
     val audioLatencyMs: Float = 10.7f,
-    val xRunCount: Int = 0
+    val xRunCount: Int = 0,
+    val ringUnderrunCount: Int = 0
 )
 
 interface MidiOutSink {

@@ -309,7 +309,21 @@ class ModularAudioEngine(
 
     private fun runOboeProducerLoop(): Boolean {
         val ringCapacity = 16_384
-        val targetBufferedFrames = 512
+        // Adaptive producer cushion. Wired/exclusive paths burst at
+        // 128-256 frames, so 512 ahead (10.7 ms) keeps latency tight.
+        // Bluetooth/shared paths burst much larger and schedule jitterily;
+        // a fixed 512-frame cushion lets a single callback drain the ring
+        // and zero-fill the rest, which is heard as a dropout. Scale the
+        // cushion with the burst there: at least 2048 frames (42.7 ms),
+        // which is free next to Bluetooth's own 150 ms+ latency.
+        fun adaptiveTargetFrames(): Int {
+            val burst = NativeAudioBridge.framesPerBurst()
+            return when {
+                burst <= 256 -> 512
+                else -> maxOf(2_048, burst * 4).coerceAtMost(8_192)
+            }
+        }
+        var targetBufferedFrames = adaptiveTargetFrames()
         val sumL = FloatArray(DspMath.BLOCK_SIZE)
         val sumR = FloatArray(DspMath.BLOCK_SIZE)
         val blockBudgetNs = (DspMath.BLOCK_SIZE.toDouble() / 48000.0 * 1_000_000_000.0)
@@ -318,6 +332,7 @@ class ModularAudioEngine(
         var cachedBackendInfo = NativeAudioBridge.backendInfo()
         var cachedLatencyMs = NativeAudioBridge.latencyMs()
         var cachedXRunCount = NativeAudioBridge.xRunCount()
+        var cachedUnderrunCount = NativeAudioBridge.underrunCount()
         var cpuEma = 0f
         var lastCbCount = NativeAudioBridge.callbackCount()
         var lastCbAdvanceNs = System.nanoTime()
@@ -359,6 +374,10 @@ class ModularAudioEngine(
                         cachedBackendInfo = NativeAudioBridge.backendInfo()
                         cachedLatencyMs = NativeAudioBridge.latencyMs()
                         cachedXRunCount = NativeAudioBridge.xRunCount()
+                        cachedUnderrunCount = NativeAudioBridge.underrunCount()
+                        // Output device may have changed (e.g. Bluetooth
+                        // reconnect reopened the stream with a new burst).
+                        targetBufferedFrames = adaptiveTargetFrames()
                     }
                     runCatching {
                         publishTelemetry(
@@ -366,7 +385,8 @@ class ModularAudioEngine(
                             cpuLoad = cpuEma,
                             backendInfo = cachedBackendInfo,
                             latencyMs = cachedLatencyMs,
-                            xRunCount = cachedXRunCount
+                            xRunCount = cachedXRunCount,
+                            ringUnderrunCount = cachedUnderrunCount
                         )
                     }
                 }
@@ -481,7 +501,8 @@ class ModularAudioEngine(
         cpuLoad: Float,
         backendInfo: String,
         latencyMs: Float,
-        xRunCount: Int
+        xRunCount: Int,
+        ringUnderrunCount: Int = 0
     ) {
         var vuL = 0f
         var vuR = 0f
@@ -516,7 +537,8 @@ class ModularAudioEngine(
                 moduleTelemetry = modTele,
                 audioBackendInfo = backendInfo,
                 audioLatencyMs = latencyMs,
-                xRunCount = xRunCount
+                xRunCount = xRunCount,
+                ringUnderrunCount = ringUnderrunCount
             )
         )
     }

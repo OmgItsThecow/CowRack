@@ -75,6 +75,17 @@ public:
         return res ? res.value() : 0;
     }
 
+    int32_t framesPerBurst() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!stream_) return 0;
+        return stream_->getFramesPerBurst();
+    }
+
+    int32_t underrunCount() const {
+        const uint64_t n = ring_.underrunEvents();
+        return n > 0x7fffffffULL ? 0x7fffffff : static_cast<int32_t>(n);
+    }
+
     oboe::DataCallbackResult onAudioReady(
         oboe::AudioStream* audioStream,
         void* audioData,
@@ -220,7 +231,12 @@ private:
 
         const int32_t burst = stream_->getFramesPerBurst();
         if (burst > 0) {
-            int32_t targetBuf = burst * 2;
+            // Shared paths (Bluetooth A2DP, speaker mixer) have large bursts
+            // and jittery scheduling; give them a deeper stream buffer.
+            // Exclusive low-latency paths keep the tight 2-burst buffer.
+            const bool shared = stream_->getSharingMode() == oboe::SharingMode::Shared;
+            const int32_t multiplier = (shared || burst >= 512) ? 4 : 2;
+            int32_t targetBuf = burst * multiplier;
             const int32_t cap = stream_->getBufferCapacityInFrames();
             if (cap > 0) {
                 targetBuf = std::min(targetBuf, cap);
@@ -254,12 +270,13 @@ private:
         std::snprintf(buf, sizeof(buf), "%s%s %.1fms", api, excl, safeLat);
         cachedBackendInfo_ = std::string(buf);
 
-        LOGI("Started Oboe stream: api=%d sharing=%d fmt=%d ch=%d burst=%d latency=%.2fms",
+        LOGI("Started Oboe stream: api=%d sharing=%d fmt=%d ch=%d burst=%d buf=%d latency=%.2fms",
              static_cast<int>(stream_->getAudioApi()),
              static_cast<int>(stream_->getSharingMode()),
              static_cast<int>(fmt),
              ch,
              burst,
+             stream_->getBufferSizeInFrames(),
              safeLat);
         return true;
     }
@@ -359,6 +376,16 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeGetLatencyMs(JNIEnv* /*env*/, jobje
 JNIEXPORT jint JNICALL
 Java_com_cowrack_dsp_NativeAudioBridge_nativeGetXRunCount(JNIEnv* /*env*/, jobject /*thiz*/) {
     return gEngine.xRunCount();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeGetFramesPerBurst(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gEngine.framesPerBurst();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeGetUnderrunCount(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gEngine.underrunCount();
 }
 
 } // extern "C"

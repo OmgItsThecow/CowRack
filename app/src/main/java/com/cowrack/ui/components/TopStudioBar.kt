@@ -275,6 +275,15 @@ private fun StudioTelemetryPill(telemetryFlow: StateFlow<EngineTelemetry>) {
                 fontSize = 7.5.sp,
                 fontFamily = FontFamily.Monospace
             )
+            if (telemetry.ringUnderrunCount > 0) {
+                Text(
+                    text = "DROP ${telemetry.ringUnderrunCount}",
+                    color = CowRackColors.Rose,
+                    fontSize = 7.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             val cpuPct = if (dspCpuLoad.isFinite()) (dspCpuLoad * 100f).roundToInt().coerceIn(0, 999) else 0
             Text(
                 text = "DSP ${cpuPct}%",

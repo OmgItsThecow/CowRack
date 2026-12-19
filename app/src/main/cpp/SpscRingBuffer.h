@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <algorithm>
 
@@ -19,6 +20,21 @@ public:
     void reset() {
         writePos_.store(0, std::memory_order_relaxed);
         readPos_.store(0, std::memory_order_relaxed);
+        underrunEvents_.store(0, std::memory_order_relaxed);
+        underrunFrames_.store(0, std::memory_order_relaxed);
+        primed_.store(false, std::memory_order_relaxed);
+    }
+
+    // Number of callbacks that had to be zero-filled because the producer
+    // fell behind (after the first successful pop, so startup is not counted).
+    // These are audible dropouts that AAudio xRun counts do not capture,
+    // because the callback itself still returns on time with silence.
+    uint64_t underrunEvents() const {
+        return underrunEvents_.load(std::memory_order_relaxed);
+    }
+
+    uint64_t underrunFrames() const {
+        return underrunFrames_.load(std::memory_order_relaxed);
     }
 
     size_t availableWrite() const {
@@ -59,8 +75,15 @@ public:
             outStereo[i * 2] = buffer_[idx];
             outStereo[i * 2 + 1] = buffer_[idx + 1];
         }
+        if (toRead > 0) {
+            primed_.store(true, std::memory_order_relaxed);
+        }
         if (toRead < frames) {
             std::memset(outStereo + toRead * 2, 0, (frames - toRead) * 2 * sizeof(float));
+            if (primed_.load(std::memory_order_relaxed)) {
+                underrunEvents_.fetch_add(1, std::memory_order_relaxed);
+                underrunFrames_.fetch_add(frames - toRead, std::memory_order_relaxed);
+            }
         }
         readPos_.store(r + toRead, std::memory_order_release);
         return toRead;
@@ -69,6 +92,9 @@ public:
 private:
     alignas(64) std::atomic<size_t> writePos_{0};
     alignas(64) std::atomic<size_t> readPos_{0};
+    std::atomic<uint64_t> underrunEvents_{0};
+    std::atomic<uint64_t> underrunFrames_{0};
+    std::atomic<bool> primed_{false};
     alignas(64) float buffer_[CapacityFrames * 2]{};
 };
 

@@ -84,6 +84,25 @@ object NativeAudioBridge {
             }
         } else 0
 
+    fun framesPerBurst(): Int =
+        if (isNativeAvailable) {
+            try {
+                nativeGetFramesPerBurst()
+            } catch (_: Throwable) {
+                0
+            }
+        } else 0
+
+    /** Ring-buffer underrun events: audible dropouts xRun counts miss. */
+    fun underrunCount(): Int =
+        if (isNativeAvailable) {
+            try {
+                nativeGetUnderrunCount()
+            } catch (_: Throwable) {
+                0
+            }
+        } else 0
+
     fun mixAddBlock(dst: FloatArray, src: FloatArray, gain: Float, count: Int) {
         val safeCount = minOf(count, dst.size, src.size)
         if (safeCount <= 0) return
@@ -168,6 +187,8 @@ object NativeAudioBridge {
     private external fun nativeGetBackendInfo(): String
     private external fun nativeGetLatencyMs(): Float
     private external fun nativeGetXRunCount(): Int
+    private external fun nativeGetFramesPerBurst(): Int
+    private external fun nativeGetUnderrunCount(): Int
 
     private external fun nativeMixAddBlock(dst: FloatArray, src: FloatArray, gain: Float, count: Int)
     private external fun nativeSoftClip5VBlock(buf: FloatArray, count: Int)
