@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Native Android Bidirectional Bluetooth LE (BLE) MIDI & USB MIDI manager for CowRack Modular Synth.
  *
- * Upgraded beyond Hexen & built on CowDrums' proven BLE-MIDI stack:
+ * Built on CowDrums' proven BLE-MIDI stack:
  * - Unfiltered BLE scan so controllers that omit the BLE-MIDI UUID from advertising packets
  *   (e.g. M-VAVE SMC-PAD, SMK-37 Pro, SMK-25 Mini, Sinco, Cuvave) appear immediately.
  * - Direct BluetoothGatt connection with CONNECTION_PRIORITY_HIGH (< 8 ms latency) and MTU 128,
