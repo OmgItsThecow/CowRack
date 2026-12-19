@@ -4,11 +4,11 @@
 
 # CowRack Modular Synth
 
-**CowRack Modular Synth** is a native Android **Eurorack modular synthesizer** (Kotlin + Jetpack Compose + C++20 / Google Oboe low-latency AAudio + ARM NEON SIMD DSP engine) built to deliver everything an EURORACK offers — and go far beyond with a sleek modern hardware-inspired UI, **native bidirectional Bluetooth LE (BLE) & USB MIDI**, **72 modules** (all 64 Hexen V2.38 modules + 8 CowRack exclusives), **8-voice polyphonic patch cables**, **Sub-Rack macro templates**, **Performance Morph Snapshots**, **CowLink LAN & Inter-App Sync**, and **free unlimited patch saving/exporting**.
+**CowRack Modular Synth** is a native Android **Eurorack modular synthesizer** (Kotlin + Jetpack Compose + C++20 / Google Oboe low-latency AAudio + ARM NEON SIMD DSP engine) built to deliver everything an EURORACK offers — and go far beyond with a sleek modern hardware-inspired UI, **native bidirectional Bluetooth LE (BLE) & USB MIDI**, **72 modules** (64 core modules + 8 CowRack exclusives), **8-voice polyphonic patch cables**, **Sub-Rack macro templates**, **Performance Morph Snapshots**, **CowLink LAN & Inter-App Sync**, and **free unlimited patch saving/exporting**.
 
 ---
 
-## Why CowRack v2.0 Goes Beyond Hexen
+## Why CowRack v2.0 Goes Further
 
 - **C++20 / Google Oboe (`AAudio` Exclusive) + ARM NEON SIMD DSP Core**: Ultra-low-latency native float Oboe audio stream paired with a lock-free SPSC stereo ring buffer and NEON SIMD kernels (`VCF`, `SUPERSAW`, block mixing, 5V soft clip), plus automatic `AudioTrack` runtime fallback and live backend/latency telemetry in the studio bar.
 - **True 8-Voice Polyphonic Patch Cables**: Patch `MIDI:POLY`'s polyphonic `POLY CV`, `POLY GT`, and `POLY VEL` jacks using a single multi-strand cable into `VCO`, `WT:VCO`, `PLUCK`, `SUPERSAW`, `FM:OP`, `VCF`, `VCA`, `ENV`, `QUANT`, `SLW`, `SPL`, and `TRANS` — with automatic poly-to-mono/stereo folding into mixers, FX, and `OUT` plus `8v` cable badges.

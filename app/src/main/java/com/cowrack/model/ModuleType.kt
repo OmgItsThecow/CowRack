@@ -948,7 +948,7 @@ enum class ModuleType(
         displayName = "Aquarium Physics Seq",
         category = ModuleCategory.SEQUENCERS,
         hpWidth = 24,
-        description = "Iconic Hexen-inspired living aquarium where swimming fish represent musical notes and trigger CV/Gate whenever crossing the beam.",
+        description = "Living aquarium sequencer where swimming fish represent musical notes and trigger CV/Gate whenever crossing the beam.",
         ports = listOf(
             inPort("clk", "CLOCK", SignalKind.GATE_TRIG),
             outPort("cv", "CV", SignalKind.CV_PITCH),
