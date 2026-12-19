@@ -14,8 +14,8 @@ import org.junit.Test
 class PatchSerializationTest {
 
     @Test
-    fun all13FactoryPatchesAreValidAndRoundTripJson() {
-        assertEquals(13, FactoryPatches.ALL.size)
+    fun all16FactoryPatchesAreValidAndRoundTripJson() {
+        assertEquals(16, FactoryPatches.ALL.size)
         assertEquals(
             "Factory patch ids must be unique",
             FactoryPatches.ALL.size,

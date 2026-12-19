@@ -24,7 +24,7 @@
   - **Double-Tap / Focus Zoom View (`ModuleFocusSheet`)**: Oversized `58.dp` knobs, `-1% / +1%` micro-precision slider, enlarged OLED monitor, and 1-tap **Quick Patch Manager**.
   - **Signal Path Tracer (`TRACE`)**: Isolates all upstream and downstream modules & cables for the selected module while dimming unrelated clutter.
   - **Cable Color Modes**: Cycle palette, pick exact manual color swatches, or auto-color by Signal Type (`1V/Oct`, `Audio`, `Gate`, `CV`).
-- **Native Bidirectional BLE & USB MIDI + 13 Factory Racks**: Unfiltered low-latency BLE GATT scanner (M-VAVE **SMC-PAD**, **SMK-37 Pro**, **SMK-25 Mini**, Sinco, Cuvave, WIDI, etc.), MIDI OUT jacks on `MIDI`, per-knob MIDI CC Learn, 20-level Undo/Redo, and 13 built-in factory racks covering acid, psytrance, techno, dub, Berlin school, ambient and poly-MIDI performance.
+- **Native Bidirectional BLE & USB MIDI + 16 Factory Racks**: Unfiltered low-latency BLE GATT scanner (M-VAVE **SMC-PAD**, **SMK-37 Pro**, **SMK-25 Mini**, Sinco, Cuvave, WIDI, etc.), MIDI OUT jacks on `MIDI`, per-knob MIDI CC Learn, 20-level Undo/Redo, and 16 built-in factory racks covering acid, psytrance, techno, deep house, dub, Berlin school, Krell generative, ambient, playable monosynth and poly-MIDI performance.
 
 ---
 
