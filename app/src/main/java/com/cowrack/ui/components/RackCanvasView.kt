@@ -819,15 +819,6 @@ fun RackCanvasView(
                     Spacer(Modifier.width(3.dp))
                     Text("TRACE", color = if (highlightSignalPath) CowRackColors.Amber else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
-                // Cable Color Picker Pill
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(CablePalette.colorAt(nextCableColorIdx))
-                        .border(1.dp, if (showColorPicker) Color.White else CowRackColors.BorderRail, CircleShape)
-                        .clickable { showColorPicker = !showColorPicker }
-                )
                 // Show/Hide Cables Toggle (static label)
                 val cablesVisible = cableOpacity > 0.5f
                 Row(
