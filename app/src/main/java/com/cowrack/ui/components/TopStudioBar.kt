@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -88,16 +89,21 @@ fun TopStudioBar(
     onOpenHelp: () -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val scrollState = rememberScrollState()
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(CowRackColors.BgPanel)
             .border(0.8.dp, CowRackColors.BorderHairline)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
         // Brand Badge + Active Patch Title
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -146,14 +152,14 @@ fun TopStudioBar(
             )
             Spacer(Modifier.width(3.dp))
             Text(
-                text = if (isPlaying) "RUN" else "PAUSED",
+                text = if (isPlaying) "PLAYING" else "PAUSED",
                 color = if (isPlaying) Color.Black else CowRackColors.Turquoise,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         }
 
-        TopChip("SYNC", CowRackColors.Sky, Icons.Default.Refresh) { onSyncClocks() }
+        TopChip("SYNC CLK", CowRackColors.Sky, Icons.Default.Refresh) { onSyncClocks() }
 
         // + Module
         Row(
@@ -194,7 +200,7 @@ fun TopStudioBar(
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                text = if (connectedMidiCount > 0) "MIDI ($connectedMidiCount)" else "BLE MIDI",
+                text = if (connectedMidiCount > 0) "MIDI ($connectedMidiCount)" else "MIDI",
                 color = if (connectedMidiCount > 0) CowRackColors.Turquoise else CowRackColors.TextPrimary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
@@ -215,15 +221,43 @@ fun TopStudioBar(
             highlighted = false
         ) { if (canRedo) onRedo() }
 
-        // Mute
+        // Audio / Mute
         TopChip(
-            label = "MUTE",
+            label = if (isMuted) "MUTED" else "AUDIO",
             color = if (isMuted) CowRackColors.Rose else CowRackColors.Turquoise,
             icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
             highlighted = isMuted
         ) { onToggleMute() }
 
-        StudioTelemetryPill(telemetryFlow)
+            StudioTelemetryPill(telemetryFlow)
+        }
+
+        if (scrollState.canScrollBackward) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(24.dp)
+                    .height(42.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(CowRackColors.BgPanel, Color.Transparent)
+                        )
+                    )
+            )
+        }
+        if (scrollState.canScrollForward) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(24.dp)
+                    .height(42.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, CowRackColors.BgPanel)
+                        )
+                    )
+            )
+        }
     }
 }
 

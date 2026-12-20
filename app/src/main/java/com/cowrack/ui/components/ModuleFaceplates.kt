@@ -198,18 +198,6 @@ fun EurorackModuleCard(
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
                 Spacer(Modifier.width(3.dp))
-            } else if (type.isCowRackExclusive) {
-                Text(
-                    text = "COW+",
-                    color = CowRackColors.Amber,
-                    fontSize = 7.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(CowRackColors.Amber.copy(alpha = 0.16f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                )
-                Spacer(Modifier.width(3.dp))
             }
             ModuleHeaderLed(moduleId = module.id, telemetryState = telemetryState, color = accent)
             Spacer(Modifier.width(3.dp))
@@ -219,7 +207,7 @@ fun EurorackModuleCard(
                     contentDescription = "Module Actions",
                     tint = CowRackColors.TextSecondary,
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(22.dp)
                         .clickable { menuExpanded = true }
                 )
                 DropdownMenu(
@@ -343,12 +331,6 @@ fun EurorackModuleCard(
                 .padding(horizontal = 6.dp, vertical = 3.dp)
         ) {
             EuroScrew()
-            Text(
-                text = "${type.hpWidth}HP",
-                color = CowRackColors.TextMuted,
-                fontSize = 7.5.sp,
-                fontFamily = FontFamily.Monospace
-            )
             EuroScrew()
         }
     }

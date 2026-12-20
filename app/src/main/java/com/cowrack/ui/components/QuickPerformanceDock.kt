@@ -78,7 +78,7 @@ fun QuickPerformanceDock(
                     tint = CowRackColors.TextPrimary,
                     modifier = Modifier.size(18.dp).clickable { onShiftOctave(-1) }
                 )
-                Text("OCT C$octave", color = CowRackColors.Amber, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("OCT $octave", color = CowRackColors.Amber, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 Icon(
                     Icons.Default.ChevronRight,
                     "Octave Up",
@@ -87,7 +87,7 @@ fun QuickPerformanceDock(
                 )
             }
             Text(
-                text = "Drives MIDI & MIDI:POLY modules live",
+                text = "Play connected MIDI modules",
                 color = CowRackColors.TextMuted,
                 fontSize = 9.5.sp,
                 modifier = Modifier.weight(1f)

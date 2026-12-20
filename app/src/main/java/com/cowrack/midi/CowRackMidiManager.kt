@@ -107,6 +107,7 @@ class CowRackMidiManager(
         runCatching {
             mm.registerDeviceCallback(deviceCallback, mainHandler)
             for (info in mm.devices) {
+                if (info.type == android.media.midi.MidiDeviceInfo.TYPE_BLUETOOTH) continue
                 if (info.outputPortCount > 0 || info.inputPortCount > 0) {
                     openMidiDeviceInfo(info)
                 }

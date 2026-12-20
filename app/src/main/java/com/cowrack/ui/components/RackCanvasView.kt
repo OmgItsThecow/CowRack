@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
@@ -152,6 +153,7 @@ fun RackCanvasView(
     val addSlotLeftX = remember { mutableStateMapOf<Int, Float>() }
 
     var pendingPatchPort by remember { mutableStateOf<PortRef?>(null) }
+    var showPatchHint by remember { mutableStateOf(true) }
 
     val density = LocalDensity.current
     val isPortrait = if (viewportSize.width > 0 && viewportSize.height > 0) {
@@ -289,6 +291,8 @@ fun RackCanvasView(
     }
 
     val swipeThresholdPx = with(density) { 36.dp.toPx() }
+    val latestDisplayRails by rememberUpdatedState(displayRails)
+    val latestMaxCol by rememberUpdatedState(maxColInActiveRow)
 
     Box(
         modifier = Modifier
@@ -296,7 +300,7 @@ fun RackCanvasView(
             .background(CowRackColors.BgChassis)
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .pointerInput(displayRails.size, maxColInActiveRow) {
+            .pointerInput(Unit) {
                 var accX = 0f
                 var accY = 0f
                 var stepped = false
@@ -323,15 +327,17 @@ fun RackCanvasView(
                         accY += dragAmount.y
                         if (hypot(accX, accY) >= swipeThresholdPx) {
                             stepped = true
+                            val rails = latestDisplayRails
+                            val maxCol = latestMaxCol
                             if (abs(accY) > abs(accX)) {
                                 // Natural vertical step: swipe up -> next row down (rack slides up), swipe down -> previous row up
                                 val nextRow = if (accY < 0f) {
-                                    (currentRowIdx + 1).coerceAtMost((displayRails.size - 1).coerceAtLeast(0))
+                                    (currentRowIdx + 1).coerceAtMost((rails.size - 1).coerceAtLeast(0))
                                 } else {
                                     (currentRowIdx - 1).coerceAtLeast(0)
                                 }
                                 currentRowIdx = nextRow
-                                val nextRail = displayRails.getOrNull(nextRow)
+                                val nextRail = rails.getOrNull(nextRow)
                                 val nextMaxCol = when {
                                     nextRail == null || nextRail.modules.isEmpty() -> 0
                                     nextRail.showAddOnRail -> nextRail.modules.size
@@ -341,7 +347,7 @@ fun RackCanvasView(
                             } else {
                                 // Natural horizontal step: swipe left -> next column (rack slides left), swipe right -> previous column
                                 currentColIdx = if (accX < 0f) {
-                                    (currentColIdx + 1).coerceAtMost(maxColInActiveRow)
+                                    (currentColIdx + 1).coerceAtMost(maxCol)
                                 } else {
                                     (currentColIdx - 1).coerceAtLeast(0)
                                 }
@@ -396,18 +402,6 @@ fun RackCanvasView(
                                 color = CowRackColors.TextSecondary,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            val hpColor = when {
-                                rail.usedHp >= rail.maxHp -> CowRackColors.Amber
-                                rail.usedHp >= (rail.maxHp * 0.85f) -> CowRackColors.Turquoise
-                                else -> CowRackColors.TextMuted
-                            }
-                            Text(
-                                text = "${rail.usedHp}/${rail.maxHp} HP",
-                                color = hpColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
@@ -587,6 +581,42 @@ fun RackCanvasView(
         }
 
         // Active Tap-to-Patch Banner (top-center when a jack is selected)
+        if (pendingPatchPort != null && showPatchHint) {
+            showPatchHint = false
+        }
+        if (pendingPatchPort == null && showPatchHint) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CowRackColors.BgPanel.copy(alpha = 0.88f))
+                    .border(0.8.dp, CowRackColors.BorderHairline, RoundedCornerShape(14.dp))
+                    .clickable { showPatchHint = false }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Cable,
+                    contentDescription = null,
+                    tint = CowRackColors.Turquoise,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = "Tap a jack to patch cables",
+                    color = CowRackColors.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss hint",
+                    tint = CowRackColors.TextMuted,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
         pendingPatchPort?.let { src ->
             val mod = patch.modules.firstOrNull { it.id == src.moduleId }
             val portLabel = mod?.type?.portById(src.portId)?.label ?: src.portId
@@ -700,17 +730,6 @@ fun RackCanvasView(
                     .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(20.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
-                Text(
-                    text = "R${safeRowIdx + 1}/${displayRails.size.coerceAtLeast(1)}·C${safeColIdx + 1}/${maxColInActiveRow + 1}",
-                    color = CowRackColors.TextPrimary,
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        currentRowIdx = 0
-                        currentColIdx = 0
-                    }
-                )
                 // Show/Hide Cables Toggle (static label)
                 val cablesVisible = cableOpacity > 0.5f
                 Row(
@@ -724,7 +743,7 @@ fun RackCanvasView(
                 ) {
                     Icon(Icons.Default.Cable, null, tint = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(if (cablesVisible) "HIDE CABLES" else "SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

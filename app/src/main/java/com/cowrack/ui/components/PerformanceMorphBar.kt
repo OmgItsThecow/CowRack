@@ -81,7 +81,7 @@ fun PerformanceMorphBar(
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
             Text(
-                text = if (storeArmed) "TAP S#" else "STORE",
+                text = if (storeArmed) "TAP SLOT" else "SAVE",
                 color = if (storeArmed) Color(0xFF140D02) else CowRackColors.Amber,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
