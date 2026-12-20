@@ -309,17 +309,10 @@ class ModularAudioEngine(
 
     private fun runOboeProducerLoop(): Boolean {
         val ringCapacity = 16_384
-        // Adaptive producer cushion. Wired/exclusive paths burst at
-        // 128-256 frames, so 512 ahead (10.7 ms) keeps latency tight.
-        // Bluetooth/shared paths burst much larger and schedule jitterily;
-        // a fixed 512-frame cushion lets a single callback drain the ring
-        // and zero-fill the rest, which is heard as a dropout. Scale the
-        // cushion with the burst there: at least 2048 frames (42.7 ms),
-        // which is free next to Bluetooth's own 150 ms+ latency.
         fun adaptiveTargetFrames(): Int {
             val burst = NativeAudioBridge.framesPerBurst()
             return when {
-                burst <= 256 -> 512
+                burst <= 256 -> 1_024
                 else -> maxOf(2_048, burst * 4).coerceAtMost(8_192)
             }
         }
@@ -391,7 +384,7 @@ class ModularAudioEngine(
                     }
                 }
             } else {
-                LockSupport.parkNanos(750_000L)
+                LockSupport.parkNanos(500_000L)
             }
         }
         return false
@@ -427,7 +420,7 @@ class ModularAudioEngine(
     }.getOrNull()
 
     private fun runAudioTrackLoop() {
-        val bufferFrames = 512
+        val bufferFrames = 1024
         val minBytes = AudioTrack.getMinBufferSize(
             48000,
             AudioFormat.CHANNEL_OUT_STEREO,

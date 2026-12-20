@@ -60,8 +60,8 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
     private fun openLine(): SourceDataLine? = runCatching {
         val fmt = AudioFormat(DspMath.SAMPLE_RATE, 16, 2, true, false)
         val line = AudioSystem.getSourceDataLine(fmt)
-        // ~4 blocks of buffering (~10 ms) for low latency without underruns on typical hardware
-        line.open(fmt, DspMath.BLOCK_SIZE * 4 * 4)
+        // ~16 blocks of buffering (~42.7 ms) to prevent underruns on Java Sound / Windows
+        line.open(fmt, DspMath.BLOCK_SIZE * 16 * 4)
         line.start()
         line
     }.getOrNull()
@@ -76,7 +76,7 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
         var cpuEma = 0f
         var tick = 0
         val backend = if (line != null) "Java Sound ${DspMath.SAMPLE_RATE.toInt() / 1000}kHz" else "No audio device"
-        val latency = DspMath.BLOCK_SIZE * 4f / DspMath.SAMPLE_RATE * 1000f
+        val latency = DspMath.BLOCK_SIZE * 16f / DspMath.SAMPLE_RATE * 1000f
         try {
             while (running.get()) {
                 val t0 = System.nanoTime()
