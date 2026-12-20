@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -129,7 +130,7 @@ fun EurorackModuleCard(
     Column(
         modifier = Modifier
             .width(panelWidth)
-            .height(372.dp)
+            .heightIn(min = 372.dp)
             .graphicsLayer { alpha = if (isDimmedByTrace) 0.34f else 1f }
             .clip(RoundedCornerShape(6.dp))
             .background(
@@ -1180,9 +1181,9 @@ private fun ModuleCustomBody(
             val sldStr = module.customData["slides"] ?: "0010000100010000"
             val names = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 for (row in 0..1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         for (col in 0..7) {
                             val s = row * 8 + col
                             val playNow = telemetry.activeStep == s
@@ -1192,8 +1193,8 @@ private fun ModuleCustomBody(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(24.dp)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(
                                         when {
                                             playNow -> accent
@@ -1202,10 +1203,10 @@ private fun ModuleCustomBody(
                                             else -> Color(0xFF0E1117)
                                         }
                                     )
-                                    .border(0.7.dp, if (aOn) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(3.dp))
+                                    .border(0.8.dp, if (aOn) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(4.dp))
                                     .clickable { selStep = s }
                             ) {
-                                Text(names[notes[s] % 12], color = if (playNow) Color.Black else CowRackColors.TextPrimary, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+                                Text(names[notes[s] % 12], color = if (playNow) Color.Black else CowRackColors.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1329,12 +1330,12 @@ private fun ModuleCustomBody(
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(if (active) accent.copy(alpha = 0.3f) else CowRackColors.BgCard)
                                     .border(0.8.dp, if (active) accent else CowRackColors.BorderHairline, RoundedCornerShape(4.dp))
-                                    .padding(vertical = 3.dp)
+                                    .padding(vertical = 8.dp)
                             ) {
                                 Text(
                                     text = names[roots[s] % 12],
                                     color = CowRackColors.TextPrimary,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable {
                                         val next = roots.toMutableList(); next[s] = (next[s] + 1) % 12
@@ -1344,7 +1345,7 @@ private fun ModuleCustomBody(
                                 Text(
                                     text = SeqChordDsp.CHORD_TYPES[types[s] % 8],
                                     color = accent,
-                                    fontSize = 7.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.clickable {
                                         val next = types.toMutableList(); next[s] = (next[s] + 1) % 8
@@ -1365,9 +1366,9 @@ private fun ModuleCustomBody(
                     .split(",").mapNotNull { it.toIntOrNull() }.let { if (it.size == 16) it else List(16) { 0 } }
             }
             val names = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C2", "D2", "E2", "G2")
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 for (r in 0..1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         for (c in 0..7) {
                             val s = r * 8 + c
                             val active = telemetry.activeStep == s
@@ -1376,10 +1377,10 @@ private fun ModuleCustomBody(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(26.dp)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(if (active) accent else if (v >= 0) CowRackColors.BgCard else Color(0xFF0E1117))
-                                    .border(0.7.dp, if (v >= 0) accent.copy(alpha = 0.5f) else CowRackColors.BorderHairline, RoundedCornerShape(3.dp))
+                                    .border(0.8.dp, if (v >= 0) accent.copy(alpha = 0.5f) else CowRackColors.BorderHairline, RoundedCornerShape(4.dp))
                                     .clickable {
                                         val next = steps.toMutableList()
                                         next[s] = if (next[s] >= 15) -1 else next[s] + 1
@@ -1389,7 +1390,7 @@ private fun ModuleCustomBody(
                                 Text(
                                     text = if (v >= 0) names[v.coerceIn(0, 15)] else "--",
                                     color = if (active) Color.Black else CowRackColors.TextPrimary,
-                                    fontSize = 7.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }

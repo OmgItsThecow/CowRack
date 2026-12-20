@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -413,7 +415,7 @@ fun RackCanvasView(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Top,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            modifier = Modifier.height(IntrinsicSize.Max).padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             for (mod in rail.modules) {
                                 val isDimmed = highlightSignalPath && selectedModuleId != null && mod.id !in tracedModules
@@ -519,7 +521,7 @@ fun RackCanvasView(
                                             }
                                         }
                                         .width(76.dp)
-                                        .height(372.dp)
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(Color(0xFF10131A))
                                         .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(6.dp))
