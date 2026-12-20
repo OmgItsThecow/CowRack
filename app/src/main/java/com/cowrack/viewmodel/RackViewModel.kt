@@ -377,13 +377,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cycleCableOpacity() {
-        val cur = _uiState.value.cableOpacity
-        val next = when {
-            cur > 0.9f -> 0.35f
-            cur > 0.6f -> 1.0f
-            cur > 0.2f -> 0.0f
-            else -> 0.86f
-        }
+        val next = if (_uiState.value.cableOpacity > 0.5f) 0f else 1f
         _uiState.update { it.copy(cableOpacity = next) }
     }
 

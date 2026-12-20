@@ -234,22 +234,33 @@ fun TopStudioBar(
         ) { onToggleQuickDock() }
 
         // Undo / Redo
-        IconSquareButton(Icons.AutoMirrored.Filled.Undo, enabled = canUndo, tint = CowRackColors.TextPrimary) { onUndo() }
-        IconSquareButton(Icons.AutoMirrored.Filled.Redo, enabled = canRedo, tint = CowRackColors.TextPrimary) { onRedo() }
+        TopChip(
+            label = "UNDO",
+            color = if (canUndo) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.4f),
+            icon = Icons.AutoMirrored.Filled.Undo,
+            highlighted = false
+        ) { if (canUndo) onUndo() }
+        TopChip(
+            label = "REDO",
+            color = if (canRedo) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.4f),
+            icon = Icons.AutoMirrored.Filled.Redo,
+            highlighted = false
+        ) { if (canRedo) onRedo() }
 
         // Mute + Panic
-        IconSquareButton(
+        TopChip(
+            label = "MUTE",
+            color = if (isMuted) CowRackColors.Rose else CowRackColors.Turquoise,
             icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-            enabled = true,
-            tint = if (isMuted) CowRackColors.Rose else CowRackColors.Turquoise
+            highlighted = isMuted
         ) { onToggleMute() }
 
         TopChip("PANIC", CowRackColors.Rose, Icons.Default.WarningAmber) { onPanic() }
 
         StudioTelemetryPill(telemetryFlow)
 
-        IconSquareButton(Icons.AutoMirrored.Filled.HelpOutline, enabled = true, tint = CowRackColors.TextSecondary) { onOpenHelp() }
-        IconSquareButton(Icons.Default.SystemUpdate, enabled = true, tint = CowRackColors.TextSecondary) { onCheckUpdates() }
+        TopChip("HELP", CowRackColors.TextSecondary, Icons.AutoMirrored.Filled.HelpOutline) { onOpenHelp() }
+        TopChip("UPDATE", CowRackColors.TextSecondary, Icons.Default.SystemUpdate) { onCheckUpdates() }
     }
 }
 

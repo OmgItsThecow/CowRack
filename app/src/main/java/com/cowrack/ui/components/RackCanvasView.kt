@@ -828,19 +828,20 @@ fun RackCanvasView(
                         .border(1.dp, if (showColorPicker) Color.White else CowRackColors.BorderRail, CircleShape)
                         .clickable { showColorPicker = !showColorPicker }
                 )
-                // Cable Opacity Pill
+                // Show/Hide Cables Toggle (static label)
+                val cablesVisible = cableOpacity > 0.5f
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(CowRackColors.BgCard)
+                        .background(if (cablesVisible) CowRackColors.Turquoise.copy(alpha = 0.18f) else CowRackColors.BgCard)
+                        .border(0.7.dp, if (cablesVisible) CowRackColors.Turquoise else CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
                         .clickable { onCycleCableOpacity() }
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
-                    Icon(Icons.Default.Cable, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Default.Cable, null, tint = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
-                    val opPct = if (cableOpacity.isFinite()) (cableOpacity * 100).roundToInt() else 86
-                    Text("${opPct}%", color = CowRackColors.Turquoise, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
+                    Text("SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 if (patch.rowCount < 8) {
                     Box(
