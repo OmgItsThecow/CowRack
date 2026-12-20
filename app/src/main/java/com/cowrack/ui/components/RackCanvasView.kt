@@ -691,84 +691,15 @@ fun RackCanvasView(
                 .align(Alignment.BottomEnd)
                 .padding(10.dp)
         ) {
-            if (showColorPicker) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CowRackColors.BgPanel.copy(alpha = 0.96f))
-                        .border(1.dp, CowRackColors.BorderRail, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    for (idx in CablePalette.COLORS.indices) {
-                        val c = CablePalette.colorAt(idx)
-                        val active = cableColorMode == 1 && nextCableColorIdx == idx
-                        Box(
-                            modifier = Modifier
-                                .size(if (active) 20.dp else 16.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .border(if (active) 2.dp else 0.6.dp, if (active) Color.White else Color.Black, CircleShape)
-                                .clickable {
-                                    onSelectCableColor(idx)
-                                    showColorPicker = false
-                                }
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = when (cableColorMode) {
-                            0 -> "MODE: CYCLE"
-                            1 -> "MODE: PICK"
-                            else -> "MODE: KIND"
-                        },
-                        color = CowRackColors.Turquoise,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CowRackColors.BgCard)
-                            .clickable { onCycleCableColorMode() }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(CowRackColors.BgPanel.copy(alpha = 0.92f))
                     .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(20.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Prev Column",
-                    tint = if (safeColIdx > 0) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
-                    modifier = Modifier.size(18.dp).clickable(enabled = safeColIdx > 0) {
-                        currentColIdx = (safeColIdx - 1).coerceAtLeast(0)
-                    }
-                )
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Prev Row",
-                    tint = if (safeRowIdx > 0) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
-                    modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx > 0) {
-                        val nextR = (safeRowIdx - 1).coerceAtLeast(0)
-                        currentRowIdx = nextR
-                        val nextRail = displayRails.getOrNull(nextR)
-                        val nextMaxC = when {
-                            nextRail == null || nextRail.modules.isEmpty() -> 0
-                            nextRail.showAddOnRail -> nextRail.modules.size
-                            else -> (nextRail.modules.size - 1).coerceAtLeast(0)
-                        }
-                        currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
-                    }
-                )
                 Text(
                     text = "R${safeRowIdx + 1}/${displayRails.size.coerceAtLeast(1)}·C${safeColIdx + 1}/${maxColInActiveRow + 1}",
                     color = CowRackColors.TextPrimary,
@@ -780,45 +711,6 @@ fun RackCanvasView(
                         currentColIdx = 0
                     }
                 )
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Next Row",
-                    tint = if (safeRowIdx < displayRails.lastIndex) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
-                    modifier = Modifier.size(18.dp).clickable(enabled = safeRowIdx < displayRails.lastIndex) {
-                        val nextR = (safeRowIdx + 1).coerceAtMost(displayRails.lastIndex)
-                        currentRowIdx = nextR
-                        val nextRail = displayRails.getOrNull(nextR)
-                        val nextMaxC = when {
-                            nextRail == null || nextRail.modules.isEmpty() -> 0
-                            nextRail.showAddOnRail -> nextRail.modules.size
-                            else -> (nextRail.modules.size - 1).coerceAtLeast(0)
-                        }
-                        currentColIdx = currentColIdx.coerceIn(0, nextMaxC)
-                    }
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Next Column",
-                    tint = if (safeColIdx < maxColInActiveRow) CowRackColors.TextPrimary else CowRackColors.TextMuted.copy(alpha = 0.35f),
-                    modifier = Modifier.size(18.dp).clickable(enabled = safeColIdx < maxColInActiveRow) {
-                        currentColIdx = (safeColIdx + 1).coerceAtMost(maxColInActiveRow)
-                    }
-                )
-                Spacer(Modifier.width(2.dp))
-                // TRACE Signal Chain Toggle
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (highlightSignalPath) CowRackColors.Amber.copy(alpha = 0.22f) else CowRackColors.BgCard)
-                        .border(0.7.dp, if (highlightSignalPath) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
-                        .clickable { onToggleHighlightPath() }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Icon(Icons.Default.Timeline, null, tint = if (highlightSignalPath) CowRackColors.Amber else CowRackColors.TextSecondary, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("TRACE", color = if (highlightSignalPath) CowRackColors.Amber else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
                 // Show/Hide Cables Toggle (static label)
                 val cablesVisible = cableOpacity > 0.5f
                 Row(
@@ -833,17 +725,6 @@ fun RackCanvasView(
                     Icon(Icons.Default.Cable, null, tint = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
                     Text("SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-                if (patch.rowCount < 8) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CowRackColors.BgCard)
-                            .clickable { onAddRow() }
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text("+ROW", color = CowRackColors.Amber, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         }

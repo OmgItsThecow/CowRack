@@ -172,30 +172,6 @@ fun TopStudioBar(
         // Patches
         TopChip("PATCHES", CowRackColors.TextPrimary, Icons.Default.FolderOpen) { onOpenPatches() }
 
-        // Scenes / Morph Bar Toggle
-        TopChip(
-            label = "SCENES",
-            color = if (showPerformanceBar) CowRackColors.Turquoise else CowRackColors.TextSecondary,
-            icon = Icons.Default.Tune,
-            highlighted = showPerformanceBar
-        ) { onTogglePerformanceBar() }
-
-        // Group Multi-Select Toggle
-        TopChip(
-            label = "GROUP",
-            color = if (groupSelectMode) CowRackColors.Amber else CowRackColors.TextSecondary,
-            icon = Icons.Default.SelectAll,
-            highlighted = groupSelectMode
-        ) { onToggleGroupMode() }
-
-        // CowLink LAN & Inter-App Sync Pill
-        TopChip(
-            label = if (linkPeerCount > 0) "LINK ($linkPeerCount)" else "LINK",
-            color = if (linkEnabled) CowRackColors.Emerald else CowRackColors.TextSecondary,
-            icon = Icons.Default.Link,
-            highlighted = linkEnabled
-        ) { onOpenLinkDialog() }
-
         // BLE & USB MIDI Pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -225,14 +201,6 @@ fun TopStudioBar(
             )
         }
 
-        // Quick Perform Dock Toggle
-        TopChip(
-            label = "KEYS",
-            color = if (showQuickDock) CowRackColors.Amber else CowRackColors.TextSecondary,
-            icon = Icons.Default.Piano,
-            highlighted = showQuickDock
-        ) { onToggleQuickDock() }
-
         // Undo / Redo
         TopChip(
             label = "UNDO",
@@ -247,7 +215,7 @@ fun TopStudioBar(
             highlighted = false
         ) { if (canRedo) onRedo() }
 
-        // Mute + Panic
+        // Mute
         TopChip(
             label = "MUTE",
             color = if (isMuted) CowRackColors.Rose else CowRackColors.Turquoise,
@@ -255,12 +223,7 @@ fun TopStudioBar(
             highlighted = isMuted
         ) { onToggleMute() }
 
-        TopChip("PANIC", CowRackColors.Rose, Icons.Default.WarningAmber) { onPanic() }
-
         StudioTelemetryPill(telemetryFlow)
-
-        TopChip("HELP", CowRackColors.TextSecondary, Icons.AutoMirrored.Filled.HelpOutline) { onOpenHelp() }
-        TopChip("UPDATE", CowRackColors.TextSecondary, Icons.Default.SystemUpdate) { onCheckUpdates() }
     }
 }
 
