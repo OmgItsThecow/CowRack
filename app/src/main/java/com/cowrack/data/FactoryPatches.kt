@@ -64,12 +64,12 @@ object FactoryPatches {
             ),
             mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
             mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.002f, "dec" to 0.085f, "sus" to 0.02f, "rel" to 0.04f)),
-            mod("hat1", ModuleType.DRUM_VOICE, 0, 5, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
             mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 280f, "res" to 0.22f, "cvAmt" to 0.85f, "drive" to 1.6f)),
             mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.94f, "curve" to 0.88f)),
-            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
-            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.14f)),
-            mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to -1.0f))
+            mod("hat1", ModuleType.DRUM_VOICE, 1, 2, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
+            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 4, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.14f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
         ),
         cables = listOf(
             cab("p1", "clk1", "clk1", "seq1", "clk", 4),
@@ -235,12 +235,12 @@ object FactoryPatches {
             ),
             mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -8f, "fmAmt" to 0.0f)),
             mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.004f, "dec" to 0.24f, "sus" to 0.14f, "rel" to 0.12f)),
-            mod("hat1", ModuleType.DRUM_VOICE, 0, 5, mapOf("model" to 3f, "tune" to -2f, "decay" to 0.08f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.45f)),
             mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 320f, "res" to 0.36f, "cvAmt" to 0.75f, "drive" to 3.9f)),
             mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.90f, "curve" to 0.72f)),
-            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f)),
-            mod("rvb1", ModuleType.FX_RVB1, 1, 3, mapOf("size" to 0.88f, "mix" to 0.32f)),
-            mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to -1.5f))
+            mod("hat1", ModuleType.DRUM_VOICE, 1, 2, mapOf("model" to 3f, "tune" to -2f, "decay" to 0.08f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.45f)),
+            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.88f, "mix" to 0.32f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("i1", "clk1", "clk1", "seq1", "clk", 4),
@@ -365,14 +365,14 @@ object FactoryPatches {
         id = "factory_ambient_shimmer",
         name = "Ambient Drone & Shimmer",
         description = "Lush evolving stereo Supersaw pad progressing slowly through lush chords bathed in ping-pong delay & shimmer reverb.",
-        rowCount = 1,
+        rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 90f, "div1" to 0f)),
             mod("chd1", ModuleType.SEQ_CHORD, 0, 1, mapOf("length" to 4f, "octave" to 2f, "gateLen" to 0.85f), customData = mapOf("roots" to "0,5,7,3", "types" to "2,2,3,2")),
             mod("saw1", ModuleType.SUPERSAW, 0, 2, mapOf("waves" to 7f, "detune" to 0.55f, "att" to 0.9f, "dec" to 1.5f, "sus" to 0.78f, "rel" to 3.2f, "gain" to 0.55f)),
-            mod("dly1", ModuleType.FX_DLY1, 0, 3, mapOf("timeL" to 440f, "timeR" to 660f, "feedback" to 0.62f, "mix" to 0.44f)),
-            mod("rvb2", ModuleType.FX_RVB2, 0, 4, mapOf("decay" to 0.94f, "shimmer" to 0.65f, "mix" to 0.62f)),
-            mod("out1", ModuleType.OUT, 0, 5, mapOf("gainDb" to -2.0f))
+            mod("dly1", ModuleType.FX_DLY1, 1, 0, mapOf("timeL" to 440f, "timeR" to 660f, "feedback" to 0.62f, "mix" to 0.44f)),
+            mod("rvb2", ModuleType.FX_RVB2, 1, 1, mapOf("decay" to 0.94f, "shimmer" to 0.65f, "mix" to 0.62f)),
+            mod("out1", ModuleType.OUT, 1, 2, mapOf("gainDb" to -2.0f))
         ),
         cables = listOf(
             cab("s1", "clk1", "clk1", "chd1", "clk", 4),
