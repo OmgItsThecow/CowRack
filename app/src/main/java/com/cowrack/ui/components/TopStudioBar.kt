@@ -175,9 +175,6 @@ fun TopStudioBar(
             Text("MODULE", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
         }
 
-        // Patches
-        TopChip("PATCHES", CowRackColors.TextPrimary, Icons.Default.FolderOpen) { onOpenPatches() }
-
         // BLE & USB MIDI Pill
         Row(
             verticalAlignment = Alignment.CenterVertically,

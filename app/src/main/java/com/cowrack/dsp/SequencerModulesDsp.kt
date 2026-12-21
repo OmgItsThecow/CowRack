@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 class SeqStepDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_STEP) {
     val notes = IntArray(8) { intArrayOf(48, 55, 51, 58, 60, 55, 53, 50)[it] }
     val gates = BooleanArray(8) { it != 5 }
-    private var step = 0
+    private var step = -1
     private var pendDir = 1
     private var prevClk = false
     private var prevRst = false
@@ -43,7 +43,7 @@ class SeqStepDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_STEP
             gateElapsed += 1f
             if (inputConnected[1]) {
                 val r = rstIn[i] > 1.5f
-                if (r && !prevRst) step = 0
+                if (r && !prevRst) step = -1
                 prevRst = r
             }
             if (inputConnected[0]) {
@@ -52,7 +52,7 @@ class SeqStepDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_STEP
                     if (samplesSinceClk in 400f..144_000f) stepPeriod = samplesSinceClk
                     samplesSinceClk = 0f
                     gateElapsed = 0f
-                    step = when (dir) {
+                    step = if (step < 0) 0 else when (dir) {
                         0 -> (step + 1) % len
                         1 -> (step - 1 + len) % len
                         2 -> {
@@ -74,12 +74,12 @@ class SeqStepDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_STEP
         }
     }
 
-    override fun buildTelemetry() = ModuleTelemetry(activeStep = step)
+    override fun buildTelemetry() = ModuleTelemetry(activeStep = step.coerceAtLeast(0))
 }
 
 class SeqDrumDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_DRUM) {
     val grid = Array(8) { BooleanArray(16) }
-    private var step = 0
+    private var step = -1
     private var prevClk = false
     private var prevRst = false
     private var trigFramesLeft = 0
@@ -115,13 +115,13 @@ class SeqDrumDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_DRUM
         for (i in 0 until DspMath.BLOCK_SIZE) {
             if (inputConnected[1]) {
                 val r = rstIn[i] > 1.5f
-                if (r && !prevRst) step = 0
+                if (r && !prevRst) step = -1
                 prevRst = r
             }
             if (inputConnected[0]) {
                 val c = clkIn[i] > 1.5f
                 if (c && !prevClk) {
-                    step = (step + 1) % len
+                    step = if (step < 0) 0 else (step + 1) % len
                     trigFramesLeft = pulseFrames
                 }
                 prevClk = c
@@ -135,7 +135,7 @@ class SeqDrumDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_DRUM
         }
     }
 
-    override fun buildTelemetry() = ModuleTelemetry(activeStep = step)
+    override fun buildTelemetry() = ModuleTelemetry(activeStep = step.coerceAtLeast(0))
 }
 
 class SeqChordDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_CHORD) {
@@ -155,7 +155,7 @@ class SeqChordDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_CHO
 
     val roots = intArrayOf(0, 9, 5, 7, 0, 4, 5, 7) // C, Am, F, G...
     val types = intArrayOf(0, 1, 2, 4, 3, 1, 2, 4)
-    private var step = 0
+    private var step = -1
     private var prevClk = false
     private var prevRst = false
     private var gateElapsed = 0f
@@ -178,7 +178,7 @@ class SeqChordDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_CHO
             sinceClk += 1f; gateElapsed += 1f
             if (inputConnected[1]) {
                 val r = rstIn[i] > 1.5f
-                if (r && !prevRst) step = 0
+                if (r && !prevRst) step = -1
                 prevRst = r
             }
             if (inputConnected[0]) {
@@ -186,7 +186,7 @@ class SeqChordDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_CHO
                 if (c && !prevClk) {
                     if (sinceClk in 400f..192_000f) stepPeriod = sinceClk
                     sinceClk = 0f; gateElapsed = 0f
-                    step = (step + 1) % len
+                    step = if (step < 0) 0 else (step + 1) % len
                 }
                 prevClk = c
             }
@@ -201,7 +201,7 @@ class SeqChordDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_CHO
         }
     }
 
-    override fun buildTelemetry() = ModuleTelemetry(activeStep = step)
+    override fun buildTelemetry() = ModuleTelemetry(activeStep = step.coerceAtLeast(0))
 }
 
 class SeqGridDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_GRID) {
@@ -282,7 +282,7 @@ class SeqGridDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_GRID
 class SeqRollDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_ROLL) {
     // 16 steps: pitch offset 0..11, -1 = rest
     val steps = intArrayOf(0, -1, 7, 10, 12, -1, 7, 3, 5, -1, 7, 10, 12, 10, 7, 3)
-    private var step = 0
+    private var step = -1
     private var prevClk = false
     private var prevRst = false
     private var gateElapsed = 0f
@@ -306,7 +306,7 @@ class SeqRollDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_ROLL
             sinceClk += 1f; gateElapsed += 1f
             if (inputConnected[1]) {
                 val r = rstIn[i] > 1.5f
-                if (r && !prevRst) step = 0
+                if (r && !prevRst) step = -1
                 prevRst = r
             }
             if (inputConnected[0]) {
@@ -314,12 +314,12 @@ class SeqRollDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_ROLL
                 if (c && !prevClk) {
                     if (sinceClk in 400f..144_000f) stepPeriod = sinceClk
                     sinceClk = 0f; gateElapsed = 0f
-                    step = (step + 1) % len
+                    step = if (step < 0) 0 else (step + 1) % len
                 }
                 prevClk = c
             }
 
-            val st = steps[step % len]
+            val st = steps[step.coerceIn(0, len - 1)]
             val pitchSemi = if (st >= 0) st else 0
             val midi = (oct + 1) * 12 + pitchSemi
             outBuf(0)[i] = DspMath.midiToCv(midi)
@@ -327,7 +327,7 @@ class SeqRollDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_ROLL
         }
     }
 
-    override fun buildTelemetry() = ModuleTelemetry(activeStep = step)
+    override fun buildTelemetry() = ModuleTelemetry(activeStep = step.coerceAtLeast(0))
 }
 
 class SeqRandDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_RAND) {
@@ -516,7 +516,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
     val accents = BooleanArray(16) { it == 0 || it == 6 || it == 10 || it == 14 }
     val slides = BooleanArray(16) { it == 2 || it == 7 || it == 11 }
 
-    private var step = 0
+    private var step = -1
     private var prevClk = false
     private var prevRst = false
     private var curCv = -1f
@@ -526,7 +526,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
 
     override fun syncCustomData(data: Map<String, String>) {
         super.syncCustomData(data)
-        data["notes"]?.split(",")?.forEachIndexed { i, s -> if (i in 0..15) s.toIntOrNull()?.let { notes[i] = it.coerceIn(0, 11) } }
+        data["notes"]?.split(",")?.forEachIndexed { i, s -> if (i in 0..15) s.toIntOrNull()?.let { notes[i] = it.coerceIn(0, 12) } }
         data["oct"]?.split(",")?.forEachIndexed { i, s -> if (i in 0..15) s.toIntOrNull()?.let { octaves[i] = it.coerceIn(-1, 1) } }
         data["gates"]?.let { s -> for (i in 0 until minOf(16, s.length)) gates[i] = s[i] == '1' }
         data["accents"]?.let { s -> for (i in 0 until minOf(16, s.length)) accents[i] = s[i] == '1' }
@@ -546,7 +546,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
             sinceClk += 1f; gateElapsed += 1f
             if (inputConnected[1]) {
                 val r = rstIn[i] > 1.5f
-                if (r && !prevRst) step = 0
+                if (r && !prevRst) step = -1
                 prevRst = r
             }
             if (inputConnected[0]) {
@@ -554,7 +554,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
                 if (c && !prevClk) {
                     if (sinceClk in 400f..144_000f) stepPeriod = sinceClk
                     sinceClk = 0f; gateElapsed = 0f
-                    step = (step + 1) % len
+                    step = if (step < 0) 0 else (step + 1) % len
                 }
                 prevClk = c
             }
@@ -575,7 +575,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
         }
     }
 
-    override fun buildTelemetry() = ModuleTelemetry(activeStep = step)
+    override fun buildTelemetry() = ModuleTelemetry(activeStep = step.coerceAtLeast(0))
 }
 
 class SeqTweakDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TWEAK) {
