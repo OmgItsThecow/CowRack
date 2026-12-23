@@ -13,6 +13,7 @@ object FactoryPatches {
             psytrance(),
             psytranceOffbeat(),
             psytranceAcidSlide(),
+            psytranceBassOnly(),
             darkPsyFm(),
             acidTechno303(),
             industrialTechno(),
@@ -318,6 +319,76 @@ object FactoryPatches {
                 moduleParams = mapOf(
                     "seq1" to mapOf("slideTime" to 0.12f, "gateLen" to 0.82f),
                     "vcf1" to mapOf("cutoff" to 540f, "res" to 0.36f, "drive" to 1.50f)
+                )
+            )
+        )
+    )
+
+    // 1d. Psytrance Bass Only (138 BPM) — Pure isolated rolling bassline (no drums)
+    private fun psytranceBassOnly() = RackPatch(
+        id = "factory_psytrance_bass_only",
+        name = "Psytrance Bass Only (138 BPM)",
+        description = "138 BPM isolated psytrance rolling bassline (no drums) for auditioning, tweaking filter/envelope/velocity & portamento slides.",
+        rowCount = 2,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 138f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 1,
+                mapOf("octave" to 2f, "slideTime" to 0.05f, "gateLen" to 0.72f),
+                customData = mapOf(
+                    "notes" to "0,0,0,0,0,0,0,0,0,0,0,0,3,3,2,0",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "0111011101110111",
+                    "accents" to "0011001100110011",
+                    "slides" to "0000000000000011",
+                    "vel" to "0,0.42,0.92,1.0,0,0.42,0.92,1.0,0,0.42,0.92,1.0,0,0.42,0.95,0.82"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 0, 2, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 0, mapOf("att" to 0.004f, "dec" to 0.095f, "sus" to 0.08f, "rel" to 0.045f)),
+            mod("env2", ModuleType.ENV, 1, 1, mapOf("att" to 0.005f, "dec" to 0.13f, "sus" to 0.35f, "rel" to 0.055f)),
+            mod("vcf1", ModuleType.VCF, 1, 2, mapOf("cutoff" to 240f, "res" to 0.18f, "cvAmt" to 0.72f, "drive" to 1.25f)),
+            mod("vca1", ModuleType.VCA, 1, 3, mapOf("lvl1" to 0.58f, "lvl2" to 0.40f, "curve" to 0.25f)),
+            mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to 0.0f))
+        ),
+        cables = listOf(
+            cab("p1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("p2", "seq1", "cv", "vco1", "pitch", 1),
+            cab("p3", "seq1", "gate", "env1", "gate", 2),
+            cab("p4", "seq1", "gate", "env2", "gate", 3),
+            cab("p5", "vco1", "saw", "vcf1", "in", 0),
+            cab("p6", "vco1", "sin", "vca1", "in2", 1),
+            cab("p7", "env1", "env", "vcf1", "cutCv", 3),
+            cab("p8", "vcf1", "lp", "vca1", "in1", 0),
+            cab("p9", "env2", "env", "vca1", "cv1", 3),
+            cab("p10", "env2", "env", "vca1", "cv2", 3),
+            cab("p11", "seq1", "accent", "vcf1", "resCv", 6),
+            cab("p12", "vca1", "mix", "out1", "inL", 0),
+            cab("p13", "vca1", "mix", "out1", "inR", 5)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Tight Roll",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 240f, "res" to 0.18f, "drive" to 1.25f),
+                    "env1" to mapOf("dec" to 0.095f, "sus" to 0.08f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Filter Pluck",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 680f, "res" to 0.28f, "drive" to 1.45f),
+                    "env1" to mapOf("dec" to 0.13f, "sus" to 0.14f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 2,
+                name = "Acid Slide",
+                moduleParams = mapOf(
+                    "seq1" to mapOf("slideTime" to 0.11f, "gateLen" to 0.80f),
+                    "vcf1" to mapOf("cutoff" to 520f, "res" to 0.42f, "drive" to 1.55f)
                 )
             )
         )
