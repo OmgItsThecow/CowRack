@@ -11,6 +11,8 @@ object FactoryPatches {
     val ALL: List<RackPatch> by lazy {
         listOf(
             psytrance(),
+            psytranceOffbeat(),
+            psytranceAcidSlide(),
             darkPsyFm(),
             acidTechno303(),
             industrialTechno(),
@@ -55,7 +57,7 @@ object FactoryPatches {
                 mapOf("length" to 16f, "gateLen" to 0.2f),
                 customData = mapOf(
                     "r0" to "1000100010001000",
-                    "r1" to "1010101010101010",
+                    "r1" to "0010001000100010",
                     "r2" to "0000100000001000"
                 )
             ),
@@ -64,20 +66,21 @@ object FactoryPatches {
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
-                mapOf("octave" to 2f, "slideTime" to 0.015f, "gateLen" to 0.62f),
+                mapOf("octave" to 2f, "slideTime" to 0.045f, "gateLen" to 0.72f),
                 customData = mapOf(
                     "notes" to "0,0,0,0,0,0,0,0,0,0,0,0,3,3,2,0",
                     "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
                     "gates" to "0111011101110111",
-                    "accents" to "0001000100010010",
-                    "slides" to "0000000000000000"
+                    "accents" to "0011001100110011",
+                    "slides" to "0000000000000011",
+                    "vel" to "0,0.42,0.92,1.0,0,0.42,0.92,1.0,0,0.42,0.92,1.0,0,0.42,0.95,0.82"
                 )
             ),
             mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
-            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.002f, "dec" to 0.085f, "sus" to 0.02f, "rel" to 0.04f)),
-            mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.002f, "dec" to 0.15f, "sus" to 0.18f, "rel" to 0.06f)),
-            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 280f, "res" to 0.22f, "cvAmt" to 0.85f, "drive" to 1.6f)),
-            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.94f, "lvl2" to 0.72f, "curve" to 0.45f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.095f, "sus" to 0.08f, "rel" to 0.045f)),
+            mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.13f, "sus" to 0.35f, "rel" to 0.055f)),
+            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 240f, "res" to 0.18f, "cvAmt" to 0.72f, "drive" to 1.25f)),
+            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.58f, "lvl2" to 0.40f, "curve" to 0.25f)),
             mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
             mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.0f)),
@@ -126,6 +129,195 @@ object FactoryPatches {
                 moduleParams = mapOf(
                     "vcf1" to mapOf("cutoff" to 1600f, "res" to 0.50f, "drive" to 2.6f),
                     "env1" to mapOf("dec" to 0.16f, "sus" to 0.12f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 2,
+                name = "Slide Acid",
+                moduleParams = mapOf(
+                    "seq1" to mapOf("slideTime" to 0.085f, "gateLen" to 0.72f),
+                    "vcf1" to mapOf("cutoff" to 950f, "res" to 0.48f, "drive" to 2.2f),
+                    "env1" to mapOf("dec" to 0.14f, "sus" to 0.08f)
+                )
+            )
+        )
+    )
+
+    // 1b. Psytrance Off-Beat (138 BPM) — Double off-beat bassline (K-_-B-B) + open hats
+    private fun psytranceOffbeat() = RackPatch(
+        id = "factory_psytrance_offbeat",
+        name = "Psytrance Off-Beat (138 BPM)",
+        description = "138 BPM double off-beat (K-_-B-B) psytrance bassline with full low-end body, smooth click-free envelopes, velocity groove & off-beat open hi-hat.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 138f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.52f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.08f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.44f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 2f, "slideTime" to 0.035f, "gateLen" to 0.78f),
+                customData = mapOf(
+                    "notes" to "0,0,0,0,0,0,0,0,0,0,0,0,3,3,2,0",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "0011001100110011",
+                    "accents" to "0001000100010011",
+                    "slides" to "0000000000000000",
+                    "vel" to "0,0,0.68,1.0,0,0,0.68,1.0,0,0,0.68,1.0,0,0,0.92,0.80"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.005f, "dec" to 0.12f, "sus" to 0.12f, "rel" to 0.055f)),
+            mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.15f, "sus" to 0.40f, "rel" to 0.06f)),
+            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 260f, "res" to 0.16f, "cvAmt" to 0.70f, "drive" to 1.25f)),
+            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.56f, "lvl2" to 0.42f, "curve" to 0.25f)),
+            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.0f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("p1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("p2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("p19", "dseq1", "t1", "kick1", "trig", 2),
+            cab("p20", "dseq1", "t3", "snare1", "trig", 5),
+            cab("p3", "seq1", "cv", "vco1", "pitch", 1),
+            cab("p4", "seq1", "gate", "env1", "gate", 2),
+            cab("p21", "seq1", "gate", "env2", "gate", 3),
+            cab("p5", "vco1", "saw", "vcf1", "in", 0),
+            cab("p26", "vco1", "sin", "vca1", "in2", 1),
+            cab("p6", "env1", "env", "vcf1", "cutCv", 3),
+            cab("p7", "vcf1", "lp", "vca1", "in1", 0),
+            cab("p8", "env2", "env", "vca1", "cv1", 3),
+            cab("p27", "env2", "env", "vca1", "cv2", 3),
+            cab("p9", "vca1", "mix", "dly1", "inL", 0),
+            cab("p10", "vca1", "mix", "dly1", "inR", 5),
+            cab("p11", "dly1", "outL", "mix1", "in1", 0),
+            cab("p12", "dly1", "outR", "mix1", "in2", 5),
+            cab("p13", "kick1", "out", "dmix1", "in1", 6),
+            cab("p14", "mix1", "outL", "out1", "inL", 0),
+            cab("p15", "mix1", "outR", "out1", "inR", 5),
+            cab("p16", "dseq1", "t2", "hat1", "trig", 4),
+            cab("p17", "hat1", "out", "dmix1", "in2", 2),
+            cab("p22", "snare1", "out", "dmix1", "in3", 5),
+            cab("p23", "dmix1", "outL", "mix1", "in3", 6),
+            cab("p24", "dmix1", "outR", "mix1", "in4", 2),
+            cab("p18", "seq1", "accent", "vcf1", "resCv", 6)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Double Off-Beat",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 260f, "res" to 0.16f, "drive" to 1.25f),
+                    "env1" to mapOf("dec" to 0.12f, "sus" to 0.12f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Open Sub",
+                moduleParams = mapOf(
+                    "vcf1" to mapOf("cutoff" to 620f, "res" to 0.24f, "drive" to 1.45f),
+                    "env1" to mapOf("dec" to 0.16f, "sus" to 0.20f)
+                )
+            )
+        )
+    )
+
+    // 1c. Psytrance Velocity & Slide (140 BPM) — Velocity-sequenced rolling bassline with portamento slides
+    private fun psytranceAcidSlide() = RackPatch(
+        id = "factory_psytrance_slide",
+        name = "Psytrance Slide (140 BPM)",
+        description = "140 BPM rolling psytrance bassline with rhythmic velocity sequencing, monophonic portamento slides, warm low-end & off-beat open hi-hat.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 140f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.21f, "tone" to 0.48f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.15f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.50f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.74f, "snap" to 0.82f, "level" to 0.42f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 2f, "slideTime" to 0.065f, "gateLen" to 0.74f),
+                customData = mapOf(
+                    "notes" to "0,0,0,12,0,0,0,0,0,0,3,5,3,3,2,0",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "0111011101110111",
+                    "accents" to "0010010100100110",
+                    "slides" to "0001000000010011",
+                    "vel" to "0,0.40,1.0,0.72,0,0.55,0.65,1.0,0,0.42,0.95,0.88,0,0.52,1.0,0.76"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.10f, "sus" to 0.10f, "rel" to 0.05f)),
+            mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.135f, "sus" to 0.36f, "rel" to 0.055f)),
+            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 250f, "res" to 0.24f, "cvAmt" to 0.74f, "drive" to 1.30f)),
+            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.58f, "lvl2" to 0.38f, "curve" to 0.25f)),
+            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 161f, "timeR" to 321f, "feedback" to 0.36f, "mix" to 0.0f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("p1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("p2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("p19", "dseq1", "t1", "kick1", "trig", 2),
+            cab("p20", "dseq1", "t3", "snare1", "trig", 5),
+            cab("p3", "seq1", "cv", "vco1", "pitch", 1),
+            cab("p4", "seq1", "gate", "env1", "gate", 2),
+            cab("p21", "seq1", "gate", "env2", "gate", 3),
+            cab("p5", "vco1", "saw", "vcf1", "in", 0),
+            cab("p26", "vco1", "sin", "vca1", "in2", 1),
+            cab("p6", "env1", "env", "vcf1", "cutCv", 3),
+            cab("p7", "vcf1", "lp", "vca1", "in1", 0),
+            cab("p8", "env2", "env", "vca1", "cv1", 3),
+            cab("p27", "env2", "env", "vca1", "cv2", 3),
+            cab("p9", "vca1", "mix", "dly1", "inL", 0),
+            cab("p10", "vca1", "mix", "dly1", "inR", 5),
+            cab("p11", "dly1", "outL", "mix1", "in1", 0),
+            cab("p12", "dly1", "outR", "mix1", "in2", 5),
+            cab("p13", "kick1", "out", "dmix1", "in1", 6),
+            cab("p14", "mix1", "outL", "out1", "inL", 0),
+            cab("p15", "mix1", "outR", "out1", "inR", 5),
+            cab("p16", "dseq1", "t2", "hat1", "trig", 4),
+            cab("p17", "hat1", "out", "dmix1", "in2", 2),
+            cab("p22", "snare1", "out", "dmix1", "in3", 5),
+            cab("p23", "dmix1", "outL", "mix1", "in3", 6),
+            cab("p24", "dmix1", "outR", "mix1", "in4", 2),
+            cab("p18", "seq1", "accent", "vcf1", "resCv", 6)
+        ),
+        snapshots = listOf(
+            RackSnapshot(
+                slotIndex = 0,
+                name = "Velocity Slide",
+                moduleParams = mapOf(
+                    "seq1" to mapOf("slideTime" to 0.065f),
+                    "vcf1" to mapOf("cutoff" to 250f, "res" to 0.24f, "drive" to 1.30f)
+                )
+            ),
+            RackSnapshot(
+                slotIndex = 1,
+                name = "Long Glide",
+                moduleParams = mapOf(
+                    "seq1" to mapOf("slideTime" to 0.12f, "gateLen" to 0.82f),
+                    "vcf1" to mapOf("cutoff" to 540f, "res" to 0.36f, "drive" to 1.50f)
                 )
             )
         )

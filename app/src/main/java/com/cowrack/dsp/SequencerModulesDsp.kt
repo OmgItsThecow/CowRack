@@ -515,6 +515,8 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
     val gates = BooleanArray(16) { it != 5 && it != 13 }
     val accents = BooleanArray(16) { it == 0 || it == 6 || it == 10 || it == 14 }
     val slides = BooleanArray(16) { it == 2 || it == 7 || it == 11 }
+    val velocities = FloatArray(16) { 1f }
+    private var hasVelocities = false
 
     private var step = -1
     private var prevClk = false
@@ -531,6 +533,12 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
         data["gates"]?.let { s -> for (i in 0 until minOf(16, s.length)) gates[i] = s[i] == '1' }
         data["accents"]?.let { s -> for (i in 0 until minOf(16, s.length)) accents[i] = s[i] == '1' }
         data["slides"]?.let { s -> for (i in 0 until minOf(16, s.length)) slides[i] = s[i] == '1' }
+        data["vel"]?.let { raw ->
+            hasVelocities = true
+            raw.split(",").forEachIndexed { i, s ->
+                if (i in 0..15) s.toFloatOrNull()?.let { velocities[i] = it.coerceIn(0f, 1f) }
+            }
+        }
     }
 
     override fun process(ctx: DspContext) {
@@ -571,7 +579,10 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
             val gateDur = if (slides[s]) stepPeriod * 1.02f else stepPeriod * gateRatio
             outBuf(0)[i] = curCv
             outBuf(1)[i] = if (gates[s] && gateElapsed < gateDur && ctx.globalPlay) 5f else 0f
-            outBuf(2)[i] = if (accents[s] && gates[s]) 5f else 0f
+            outBuf(2)[i] = if (gates[s]) {
+                if (hasVelocities) velocities[s] * 5f
+                else if (accents[s]) 5f else 0f
+            } else 0f
         }
     }
 
