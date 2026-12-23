@@ -571,7 +571,7 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
             val gateDur = if (slides[s]) stepPeriod * 1.02f else stepPeriod * gateRatio
             outBuf(0)[i] = curCv
             outBuf(1)[i] = if (gates[s] && gateElapsed < gateDur && ctx.globalPlay) 5f else 0f
-            outBuf(2)[i] = if (accents[s] && gates[s]) 5f else 1.5f
+            outBuf(2)[i] = if (accents[s] && gates[s]) 5f else 0f
         }
     }
 

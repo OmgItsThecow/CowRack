@@ -158,7 +158,7 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeZdfSvfBlock(
         const float resSample = (useRes && std::isfinite(resCv[i])) ? resCv[i] : 0.0f;
         const float cvMod = useCut ? std::clamp(cutSample * safeCvAmt, -5.0f, 5.0f) : 0.0f;
         const float fc = std::clamp(safeCutoff * std::exp2(cvMod), 20.0f, maxFc);
-        const float rq = std::clamp(safeRes + (useRes ? resSample * 0.1667f : 0.0f), 0.0f, 0.975f);
+        const float rq = std::clamp(safeRes + (useRes ? resSample * 0.08f : 0.0f), 0.0f, 0.975f);
 
         const float g = std::tan(kPi * fc / sr);
         const float k = 2.0f - 2.0f * rq;

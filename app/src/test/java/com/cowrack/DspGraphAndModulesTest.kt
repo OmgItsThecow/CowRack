@@ -157,4 +157,30 @@ class DspGraphAndModulesTest {
         }
         assertTrue("Master output should have non-zero finite audio", outL.any { abs(it) > 0.01f } && outL.all { it.isFinite() })
     }
+
+    @Test
+    fun seqTechAccentOutputsZeroWhenUnaccented() {
+        val seq = DspModuleFactory.create("seq1", ModuleType.SEQ_TECH)
+        seq.syncCustomData(
+            mapOf(
+                "gates" to "1100000000000000",
+                "accents" to "0100000000000000"
+            )
+        )
+        val ctx = DspContext().apply { globalPlay = true }
+
+        // Step 0: gated, unaccented -> 0V
+        seq.clearInputs()
+        seq.inputConnected[0] = true
+        seq.inputBuffers[0][0] = 5f
+        seq.process(ctx)
+        assertEquals(0f, seq.outputBuffers[2][0], 0.001f)
+
+        // Step 1: gated, accented -> 5V
+        seq.clearInputs()
+        seq.inputConnected[0] = true
+        seq.inputBuffers[0][0] = 5f
+        seq.process(ctx)
+        assertEquals(5f, seq.outputBuffers[2][0], 0.001f)
+    }
 }

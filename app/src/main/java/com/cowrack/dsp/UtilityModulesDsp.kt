@@ -60,7 +60,7 @@ class VcfDsp(instanceId: String) : DspModule(instanceId, ModuleType.VCF) {
             val svf = svfs[ch]
             for (i in 0 until DspMath.BLOCK_SIZE) {
                 val fc = (cutoff * 2f.pow((if (hasCut) cutCv[i] * cvAmt else 0f).coerceIn(-5f, 5f))).coerceIn(20f, 19_000f)
-                val rq = (res + if (hasRes) resCv[i] / 6f else 0f).coerceIn(0f, 0.975f)
+                val rq = (res + if (hasRes) resCv[i] * 0.08f else 0f).coerceIn(0f, 0.975f)
                 val driven = tanh((DspMath.sanitize(audioIn[i]) / 5f) * drive) * 5f
                 svf.process(driven, fc, rq)
                 oLp[i] = svf.lp
