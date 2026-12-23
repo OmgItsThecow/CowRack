@@ -134,7 +134,7 @@ object FactoryPatches {
         id = "factory_dark_psy_fm",
         name = "Dark Psy FM (145 BPM)",
         description = "145 BPM dark/forest psytrance with punchy kick, quantized FM squelch lead, resonant bandpass sweep & psychedelic ping-pong delay.",
-        rowCount = 2,
+        rowCount = 3,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 145f, "div1" to 6f, "div2" to 3f)),
             mod(
@@ -152,9 +152,9 @@ object FactoryPatches {
             mod("fm1", ModuleType.FM_OP, 1, 1, mapOf("ratio" to 3.0f, "index" to 2.9f, "decay" to 0.16f)),
             mod("lfo1", ModuleType.LFO, 1, 2, mapOf("rate" to 2.6f, "depth" to 1.8f)),
             mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 1250f, "res" to 0.72f, "cvAmt" to 0.85f, "drive" to 3.1f)),
-            mod("mix1", ModuleType.MIX_4, 1, 4, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
-            mod("dly1", ModuleType.FX_DLY1, 1, 5, mapOf("timeL" to 155f, "timeR" to 310f, "feedback" to 0.56f, "mix" to 0.42f)),
-            mod("out1", ModuleType.OUT, 1, 6, mapOf("gainDb" to -1.5f))
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 1, mapOf("timeL" to 155f, "timeR" to 310f, "feedback" to 0.56f, "mix" to 0.42f)),
+            mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("d1", "clk1", "clk1", "rand1", "clk", 4),
@@ -327,7 +327,7 @@ object FactoryPatches {
         id = "factory_dub_minimal",
         name = "Dub / Minimal Techno (124 BPM)",
         description = "124 BPM hypnotic minimal kick + filtered Supersaw dub stabs through feedback ping-pong delay & warm hall reverb.",
-        rowCount = 2,
+        rowCount = 3,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 124f, "div1" to 2f, "div2" to 3f, "div3" to 6f)),
             mod(
@@ -345,9 +345,9 @@ object FactoryPatches {
             mod("lfo1", ModuleType.LFO, 1, 1, mapOf("rate" to 0.18f, "depth" to 1.4f)),
             mod("vcf1", ModuleType.VCF, 1, 2, mapOf("cutoff" to 880f, "res" to 0.44f, "cvAmt" to 0.65f, "drive" to 1.5f)),
             mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 363f, "timeR" to 484f, "feedback" to 0.64f, "mix" to 0.50f)),
-            mod("mix1", ModuleType.MIX_4, 1, 4, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.70f)),
-            mod("rvb1", ModuleType.FX_RVB1, 1, 5, mapOf("size" to 0.78f, "mix" to 0.24f)),
-            mod("out1", ModuleType.OUT, 1, 6, mapOf("gainDb" to -1.5f))
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.70f)),
+            mod("rvb1", ModuleType.FX_RVB1, 2, 1, mapOf("size" to 0.78f, "mix" to 0.24f)),
+            mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("m1", "clk1", "clk1", "chd1", "clk", 4),
