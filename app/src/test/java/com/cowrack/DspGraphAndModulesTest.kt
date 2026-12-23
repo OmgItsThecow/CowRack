@@ -183,4 +183,62 @@ class DspGraphAndModulesTest {
         seq.process(ctx)
         assertEquals(5f, seq.outputBuffers[2][0], 0.001f)
     }
+
+    @Test
+    fun vcoSawAndSinAreInPhase() {
+        val vco = DspModuleFactory.create("vco_phase", ModuleType.VCO)
+        vco.setParam("coarse", -5f)
+        val ctx = DspContext()
+        var dot = 0.0
+        var sinSq = 0.0
+        var sawSq = 0.0
+        repeat(64) {
+            vco.clearInputs()
+            vco.inputConnected[0] = true
+            vco.inputBuffers[0].fill(-2.0f)
+            vco.process(ctx)
+            val sinBuf = vco.outputBuffers[0]
+            val sawBuf = vco.outputBuffers[2]
+            for (i in 0 until DspMath.BLOCK_SIZE) {
+                dot += sinBuf[i] * sawBuf[i]
+                sinSq += sinBuf[i] * sinBuf[i]
+                sawSq += sawBuf[i] * sawBuf[i]
+            }
+        }
+        val corr = dot / kotlin.math.sqrt(sinSq * sawSq)
+        assertTrue("Expected VCO saw and sin fundamentals to be in-phase (corr=$corr)", corr > 0.7)
+    }
+
+    @Test
+    fun seqTechResetsVelocityModeWhenAbsent() {
+        val seq = DspModuleFactory.create("seq_vel_reset", ModuleType.SEQ_TECH)
+        val ctx = DspContext().apply { globalPlay = true }
+
+        // First load a patch with velocity data
+        seq.syncCustomData(
+            mapOf(
+                "gates" to "1100000000000000",
+                "accents" to "0100000000000000",
+                "vel" to "0.4,0.9,1,1,1,1,1,1,1,1,1,1,1,1,1,1"
+            )
+        )
+        seq.clearInputs()
+        seq.inputConnected[0] = true
+        seq.inputBuffers[0][0] = 5f
+        seq.process(ctx)
+        assertEquals(2.0f, seq.outputBuffers[2][0], 0.01f)
+
+        // Now switch to a patch without velocity data -> should revert to binary accents
+        seq.syncCustomData(
+            mapOf(
+                "gates" to "1100000000000000",
+                "accents" to "0100000000000000"
+            )
+        )
+        seq.clearInputs()
+        seq.inputConnected[0] = true
+        seq.inputBuffers[0][0] = 5f
+        seq.process(ctx)
+        assertEquals(5.0f, seq.outputBuffers[2][0], 0.01f)
+    }
 }

@@ -261,7 +261,7 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeSupersawBlock(
             if (ph >= 1.0f || ph < 0.0f) ph -= std::floor(ph);
             phases[w] = ph;
 
-            const float saw = (2.0f * ph - 1.0f) - polyBlep(ph, dt);
+            const float saw = (1.0f - 2.0f * ph) + polyBlep(ph, dt);
             const float pan = (w == 0) ? 0.5f : ((w % 2 == 1) ? 0.22f : 0.78f);
             sumL += saw * (1.0f - pan) * 1.4f;
             sumR += saw * pan * 1.4f;
@@ -541,7 +541,7 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeVcoVoiceBlock(
 
         const float sinVal = std::sin(ph * kTwoPi);
         const float triVal = 1.0f - 4.0f * std::fabs(ph - 0.5f);
-        const float sawVal = (2.0f * ph - 1.0f) - polyBlep(ph, dt);
+        const float sawVal = (1.0f - 2.0f * ph) + polyBlep(ph, dt);
         float p2 = ph + (1.0f - pw);
         if (p2 >= 1.0f) p2 -= 1.0f;
         const float sqRaw = (ph < pw ? 1.0f : -1.0f);

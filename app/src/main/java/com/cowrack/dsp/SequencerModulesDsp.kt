@@ -533,11 +533,15 @@ class SeqTechDsp(instanceId: String) : DspModule(instanceId, ModuleType.SEQ_TECH
         data["gates"]?.let { s -> for (i in 0 until minOf(16, s.length)) gates[i] = s[i] == '1' }
         data["accents"]?.let { s -> for (i in 0 until minOf(16, s.length)) accents[i] = s[i] == '1' }
         data["slides"]?.let { s -> for (i in 0 until minOf(16, s.length)) slides[i] = s[i] == '1' }
-        data["vel"]?.let { raw ->
+        val velRaw = data["vel"]
+        if (velRaw != null) {
             hasVelocities = true
-            raw.split(",").forEachIndexed { i, s ->
+            velRaw.split(",").forEachIndexed { i, s ->
                 if (i in 0..15) s.toFloatOrNull()?.let { velocities[i] = it.coerceIn(0f, 1f) }
             }
+        } else {
+            hasVelocities = false
+            velocities.fill(1f)
         }
     }
 

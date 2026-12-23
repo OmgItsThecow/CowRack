@@ -120,8 +120,8 @@ object FactoryPatches {
                 slotIndex = 0,
                 name = "Tight Gallop",
                 moduleParams = mapOf(
-                    "vcf1" to mapOf("cutoff" to 280f, "res" to 0.22f, "drive" to 1.6f),
-                    "env1" to mapOf("dec" to 0.085f, "sus" to 0.02f)
+                    "vcf1" to mapOf("cutoff" to 240f, "res" to 0.18f, "drive" to 1.25f),
+                    "env1" to mapOf("dec" to 0.095f, "sus" to 0.08f)
                 )
             ),
             RackSnapshot(

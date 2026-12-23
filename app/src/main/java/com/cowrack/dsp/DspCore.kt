@@ -135,8 +135,8 @@ object PolyBlep {
     }
 
     inline fun saw(phase: Float, dt: Float): Float {
-        val naive = 2f * phase - 1f
-        return naive - blep(phase, dt)
+        val naive = 1f - 2f * phase
+        return naive + blep(phase, dt)
     }
 
     inline fun pulse(phase: Float, pw: Float, dt: Float): Float {
