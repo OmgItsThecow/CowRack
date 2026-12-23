@@ -64,7 +64,7 @@ object FactoryPatches {
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
-                mapOf("octave" to 2f, "slideTime" to 0.015f, "gateLen" to 0.55f),
+                mapOf("octave" to 2f, "slideTime" to 0.015f, "gateLen" to 0.62f),
                 customData = mapOf(
                     "notes" to "0,0,0,0,0,0,0,0,0,0,0,0,3,3,2,0",
                     "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
@@ -91,7 +91,6 @@ object FactoryPatches {
             cab("p3", "seq1", "cv", "vco1", "pitch", 1),
             cab("p4", "seq1", "gate", "env1", "gate", 2),
             cab("p21", "seq1", "gate", "env2", "gate", 3),
-            cab("p25", "seq1", "gate", "vco1", "sync", 4),
             cab("p5", "vco1", "saw", "vcf1", "in", 0),
             cab("p26", "vco1", "sin", "vca1", "in2", 1),
             cab("p6", "env1", "env", "vcf1", "cutCv", 3),

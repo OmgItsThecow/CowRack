@@ -1172,6 +1172,8 @@ private fun ModuleCustomBody(
                             val playNow = telemetry.activeStep == s
                             val gOn = gatesStr.getOrNull(s) == '1'
                             val aOn = accStr.getOrNull(s) == '1'
+                            val currentNotes by rememberUpdatedState(notes)
+                            val currentOnCustomDataChange by rememberUpdatedState(onCustomDataChange)
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -1188,6 +1190,27 @@ private fun ModuleCustomBody(
                                     )
                                     .border(0.8.dp, if (aOn) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(4.dp))
                                     .clickable { selStep = s }
+                                    .pointerInput(s) {
+                                        var dragAccum = 0f
+                                        val stepPx = 18.dp.toPx()
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                selStep = s
+                                                dragAccum = 0f
+                                            },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragAccum -= dragAmount
+                                                val delta = (dragAccum / stepPx).toInt()
+                                                if (delta != 0) {
+                                                    dragAccum -= delta * stepPx
+                                                    val m = currentNotes.toMutableList()
+                                                    m[s] = ((m[s] + delta) % 12 + 12) % 12
+                                                    currentOnCustomDataChange("notes", m.joinToString(","))
+                                                }
+                                            }
+                                        )
+                                    }
                             ) {
                                 Text(names[notes[s] % 12], color = if (playNow) Color.Black else CowRackColors.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
