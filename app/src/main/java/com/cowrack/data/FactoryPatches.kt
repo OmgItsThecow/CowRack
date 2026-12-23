@@ -50,9 +50,19 @@ object FactoryPatches {
         rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 138f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
             mod(
-                "seq1", ModuleType.SEQ_TECH, 0, 2,
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "1010101010101010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.52f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 4,
                 mapOf("octave" to 2f, "slideTime" to 0.015f, "gateLen" to 0.55f),
                 customData = mapOf(
                     "notes" to "0,0,0,0,0,0,0,0,0,0,0,0,3,3,2,0",
@@ -62,33 +72,41 @@ object FactoryPatches {
                     "slides" to "0000000000000000"
                 )
             ),
-            mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
-            mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.002f, "dec" to 0.085f, "sus" to 0.02f, "rel" to 0.04f)),
-            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 280f, "res" to 0.22f, "cvAmt" to 0.85f, "drive" to 1.6f)),
-            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.94f, "curve" to 0.88f)),
-            mod("hat1", ModuleType.DRUM_VOICE, 1, 2, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
-            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
-            mod("dly1", ModuleType.FX_DLY1, 1, 4, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.14f)),
-            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
+            mod("vco1", ModuleType.VCO, 0, 5, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 0, 6, mapOf("att" to 0.002f, "dec" to 0.085f, "sus" to 0.02f, "rel" to 0.04f)),
+            mod("env2", ModuleType.ENV, 1, 0, mapOf("att" to 0.002f, "dec" to 0.11f, "sus" to 0.05f, "rel" to 0.05f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 280f, "res" to 0.22f, "cvAmt" to 0.85f, "drive" to 1.6f)),
+            mod("vca1", ModuleType.VCA, 1, 2, mapOf("lvl1" to 0.94f, "curve" to 0.88f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 1, 3, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
+            mod("dmix1", ModuleType.MIX_4, 1, 4, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("mix1", ModuleType.MIX_4, 1, 5, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 6, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.14f)),
+            mod("out1", ModuleType.OUT, 1, 7, mapOf("gainDb" to -1.0f))
         ),
         cables = listOf(
             cab("p1", "clk1", "clk1", "seq1", "clk", 4),
-            cab("p2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("p2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("p19", "dseq1", "t1", "kick1", "trig", 2),
+            cab("p20", "dseq1", "t3", "snare1", "trig", 5),
             cab("p3", "seq1", "cv", "vco1", "pitch", 1),
             cab("p4", "seq1", "gate", "env1", "gate", 2),
+            cab("p21", "seq1", "gate", "env2", "gate", 3),
             cab("p5", "vco1", "saw", "vcf1", "in", 0),
             cab("p6", "env1", "env", "vcf1", "cutCv", 3),
             cab("p7", "vcf1", "lp", "vca1", "in1", 0),
-            cab("p8", "env1", "env", "vca1", "cv1", 3),
+            cab("p8", "env2", "env", "vca1", "cv1", 3),
             cab("p9", "vca1", "out1", "dly1", "inL", 0),
             cab("p10", "vca1", "out1", "dly1", "inR", 5),
             cab("p11", "dly1", "outL", "mix1", "in1", 0),
             cab("p12", "dly1", "outR", "mix1", "in2", 5),
-            cab("p13", "kick1", "out", "mix1", "in3", 6),
+            cab("p13", "kick1", "out", "dmix1", "in1", 6),
             cab("p14", "mix1", "outL", "out1", "inL", 0),
             cab("p15", "mix1", "outR", "out1", "inR", 5),
-            cab("p16", "clk1", "clk3", "hat1", "trig", 4),
-            cab("p17", "hat1", "out", "mix1", "in4", 2),
+            cab("p16", "dseq1", "t2", "hat1", "trig", 4),
+            cab("p17", "hat1", "out", "dmix1", "in2", 2),
+            cab("p22", "snare1", "out", "dmix1", "in3", 5),
+            cab("p23", "dmix1", "outL", "mix1", "in3", 6),
+            cab("p24", "dmix1", "outR", "mix1", "in4", 2),
             cab("p18", "seq1", "accent", "vcf1", "resCv", 6)
         ),
         snapshots = listOf(
@@ -119,19 +137,31 @@ object FactoryPatches {
         rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 145f, "div1" to 6f, "div2" to 3f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.20f, "snap" to 0.98f, "level" to 1.05f)),
-            mod("rand1", ModuleType.SEQ_RAND, 0, 2, mapOf("lock" to 0.72f, "range" to 2.4f, "density" to 0.78f)),
-            mod("quant1", ModuleType.QUANT, 0, 3, mapOf("scale" to 8f, "octave" to 1f)),
-            mod("fm1", ModuleType.FM_OP, 0, 4, mapOf("ratio" to 3.0f, "index" to 2.9f, "decay" to 0.16f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "1010101010101010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.20f, "snap" to 0.98f, "level" to 1.05f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.055f, "tone" to 0.76f, "snap" to 0.85f, "level" to 0.40f)),
+            mod("rand1", ModuleType.SEQ_RAND, 0, 4, mapOf("lock" to 0.72f, "range" to 2.4f, "density" to 0.78f)),
+            mod("quant1", ModuleType.QUANT, 0, 5, mapOf("scale" to 8f, "octave" to 1f)),
+            mod("fm1", ModuleType.FM_OP, 0, 6, mapOf("ratio" to 3.0f, "index" to 2.9f, "decay" to 0.16f)),
             mod("lfo1", ModuleType.LFO, 1, 0, mapOf("rate" to 2.6f, "depth" to 1.8f)),
             mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 1250f, "res" to 0.72f, "cvAmt" to 0.85f, "drive" to 3.1f)),
-            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f)),
+            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.72f)),
             mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 155f, "timeR" to 310f, "feedback" to 0.56f, "mix" to 0.42f)),
             mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("d1", "clk1", "clk1", "rand1", "clk", 4),
-            cab("d2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("d2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("d15", "dseq1", "t1", "kick1", "trig", 2),
+            cab("d16", "dseq1", "t2", "hat1", "trig", 4),
+            cab("d17", "hat1", "out", "mix1", "in4", 2),
             cab("d3", "rand1", "cv", "quant1", "in1", 1),
             cab("d4", "quant1", "out1", "fm1", "pitch", 1),
             cab("d5", "rand1", "gate", "fm1", "gate", 2),
@@ -155,9 +185,18 @@ object FactoryPatches {
         rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 132f, "div1" to 6f, "div2" to 3f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.34f, "snap" to 0.88f, "level" to 1.0f)),
             mod(
-                "seq1", ModuleType.SEQ_TECH, 0, 2,
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "decay" to 0.34f, "snap" to 0.88f, "level" to 1.0f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 0f, "decay" to 0.06f, "tone" to 0.78f, "snap" to 0.82f, "level" to 0.44f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 4,
                 mapOf("octave" to 2f, "slideTime" to 0.065f),
                 customData = mapOf(
                     "notes" to "0,0,12,0,3,0,7,10,0,12,0,7,5,3,0,10",
@@ -167,24 +206,29 @@ object FactoryPatches {
                     "slides" to "0010000100100000"
                 )
             ),
-            mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to 0f, "fmAmt" to 0.0f)),
-            mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.003f, "dec" to 0.22f, "sus" to 0.08f, "rel" to 0.10f)),
-            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 420f, "res" to 0.48f, "cvAmt" to 0.84f, "drive" to 2.6f)),
-            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.90f, "curve" to 0.80f)),
-            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.86f, "p1" to -1f, "l2" to 0.86f, "p2" to 1f, "l3" to 0.96f)),
-            mod("dly1", ModuleType.FX_DLY1, 1, 3, mapOf("timeL" to 227f, "timeR" to 341f, "feedback" to 0.40f, "mix" to 0.26f)),
-            mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to -1.0f))
+            mod("vco1", ModuleType.VCO, 0, 5, mapOf("coarse" to 0f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 0, 6, mapOf("att" to 0.003f, "dec" to 0.22f, "sus" to 0.08f, "rel" to 0.10f)),
+            mod("env2", ModuleType.ENV, 1, 0, mapOf("att" to 0.002f, "dec" to 0.18f, "sus" to 0.12f, "rel" to 0.08f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 420f, "res" to 0.48f, "cvAmt" to 0.84f, "drive" to 2.6f)),
+            mod("vca1", ModuleType.VCA, 1, 2, mapOf("lvl1" to 0.90f, "curve" to 0.80f)),
+            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.86f, "p1" to -1f, "l2" to 0.86f, "p2" to 1f, "l3" to 0.96f, "l4" to 0.72f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 4, mapOf("timeL" to 227f, "timeR" to 341f, "feedback" to 0.40f, "mix" to 0.26f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.0f))
         ),
         cables = listOf(
             cab("a1", "clk1", "clk1", "seq1", "clk", 4),
-            cab("a2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("a2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("a17", "dseq1", "t1", "kick1", "trig", 2),
+            cab("a18", "dseq1", "t2", "hat1", "trig", 4),
+            cab("a19", "hat1", "out", "mix1", "in4", 2),
             cab("a3", "seq1", "cv", "vco1", "pitch", 1),
             cab("a4", "seq1", "gate", "env1", "gate", 2),
+            cab("a20", "seq1", "gate", "env2", "gate", 3),
             cab("a5", "vco1", "saw", "vcf1", "in", 0),
             cab("a6", "env1", "env", "vcf1", "cutCv", 3),
             cab("a7", "seq1", "accent", "vcf1", "resCv", 6),
             cab("a8", "vcf1", "lp", "vca1", "in1", 0),
-            cab("a9", "env1", "env", "vca1", "cv1", 3),
+            cab("a9", "env2", "env", "vca1", "cv1", 3),
             cab("a10", "vca1", "out1", "dly1", "inL", 0),
             cab("a11", "vca1", "out1", "dly1", "inR", 5),
             cab("a12", "dly1", "outL", "mix1", "in1", 0),
@@ -217,13 +261,23 @@ object FactoryPatches {
     private fun industrialTechno() = RackPatch(
         id = "factory_industrial_techno",
         name = "Industrial Techno (140 BPM)",
-        description = "140 BPM pounding kick + overdriven off-beat saw rumble + metallic hats & cavernous warehouse reverb.",
+        description = "140 BPM pounding kick + clap + overdriven off-beat saw rumble + metallic hats through shared warehouse reverb.",
         rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 140f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "tune" to -3f, "decay" to 0.42f, "tone" to 0.72f, "snap" to 0.98f, "level" to 1.1f)),
             mod(
-                "seq1", ModuleType.SEQ_TECH, 0, 2,
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "1010101010101010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -3f, "decay" to 0.42f, "tone" to 0.72f, "snap" to 0.98f, "level" to 1.1f)),
+            mod("clap1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to -1f, "decay" to 0.20f, "tone" to 0.68f, "snap" to 0.9f, "level" to 0.50f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 4,
                 mapOf("octave" to 2f, "slideTime" to 0.04f),
                 customData = mapOf(
                     "notes" to "0,0,0,7,0,0,3,0,0,0,0,7,0,5,3,0",
@@ -233,31 +287,36 @@ object FactoryPatches {
                     "slides" to "0000000000000000"
                 )
             ),
-            mod("vco1", ModuleType.VCO, 0, 3, mapOf("coarse" to -8f, "fmAmt" to 0.0f)),
-            mod("env1", ModuleType.ENV, 0, 4, mapOf("att" to 0.004f, "dec" to 0.24f, "sus" to 0.14f, "rel" to 0.12f)),
-            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 320f, "res" to 0.36f, "cvAmt" to 0.75f, "drive" to 3.9f)),
-            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.90f, "curve" to 0.72f)),
-            mod("hat1", ModuleType.DRUM_VOICE, 1, 2, mapOf("model" to 3f, "tune" to -2f, "decay" to 0.08f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.45f)),
-            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f)),
-            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.88f, "mix" to 0.32f)),
-            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.5f))
+            mod("vco1", ModuleType.VCO, 0, 5, mapOf("coarse" to -8f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 0, 6, mapOf("att" to 0.004f, "dec" to 0.24f, "sus" to 0.14f, "rel" to 0.12f)),
+            mod("env2", ModuleType.ENV, 1, 0, mapOf("att" to 0.003f, "dec" to 0.20f, "sus" to 0.18f, "rel" to 0.10f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 320f, "res" to 0.36f, "cvAmt" to 0.75f, "drive" to 3.9f)),
+            mod("vca1", ModuleType.VCA, 1, 2, mapOf("lvl1" to 0.90f, "curve" to 0.72f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 1, 3, mapOf("model" to 3f, "tune" to -2f, "decay" to 0.08f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.45f)),
+            mod("mix1", ModuleType.MIX_4, 1, 4, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f, "l4" to 0.68f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 5, mapOf("size" to 0.88f, "mix" to 0.24f)),
+            mod("out1", ModuleType.OUT, 1, 6, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("i1", "clk1", "clk1", "seq1", "clk", 4),
-            cab("i2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("i2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("i18", "dseq1", "t1", "kick1", "trig", 2),
+            cab("i19", "dseq1", "t3", "clap1", "trig", 5),
+            cab("i20", "clap1", "out", "mix1", "in4", 5),
             cab("i3", "seq1", "cv", "vco1", "pitch", 1),
             cab("i4", "seq1", "gate", "env1", "gate", 2),
+            cab("i21", "seq1", "gate", "env2", "gate", 3),
             cab("i5", "vco1", "saw", "vcf1", "in", 0),
             cab("i6", "env1", "env", "vcf1", "cutCv", 3),
             cab("i7", "vcf1", "lp", "vca1", "in1", 0),
-            cab("i8", "env1", "env", "vca1", "cv1", 3),
+            cab("i8", "env2", "env", "vca1", "cv1", 3),
             cab("i9", "vca1", "out1", "mix1", "in1", 0),
             cab("i10", "kick1", "out", "mix1", "in2", 6),
             cab("i11", "mix1", "outL", "rvb1", "inL", 0),
             cab("i12", "mix1", "outR", "rvb1", "inR", 5),
             cab("i13", "rvb1", "outL", "out1", "inL", 0),
             cab("i14", "rvb1", "outR", "out1", "inR", 5),
-            cab("i15", "clk1", "clk3", "hat1", "trig", 4),
+            cab("i15", "dseq1", "t2", "hat1", "trig", 4),
             cab("i16", "hat1", "out", "mix1", "in3", 2),
             cab("i17", "seq1", "accent", "vcf1", "resCv", 6)
         )
@@ -270,19 +329,33 @@ object FactoryPatches {
         description = "124 BPM hypnotic minimal kick + filtered Supersaw dub stabs through feedback ping-pong delay & warm hall reverb.",
         rowCount = 2,
         modules = listOf(
-            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 124f, "div1" to 2f, "div2" to 3f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.30f, "snap" to 0.78f, "level" to 0.98f)),
-            mod("chd1", ModuleType.SEQ_CHORD, 0, 2, mapOf("length" to 8f, "octave" to 3f, "gateLen" to 0.25f), customData = mapOf("roots" to "0,0,5,5,7,7,3,3", "types" to "1,1,1,1,1,1,1,1")),
-            mod("saw1", ModuleType.SUPERSAW, 0, 3, mapOf("waves" to 5f, "detune" to 0.36f, "att" to 0.008f, "dec" to 0.16f, "sus" to 0.06f, "rel" to 0.20f, "gain" to 0.68f)),
-            mod("vcf1", ModuleType.VCF, 1, 0, mapOf("cutoff" to 880f, "res" to 0.44f, "drive" to 1.5f)),
-            mod("dly1", ModuleType.FX_DLY1, 1, 1, mapOf("timeL" to 363f, "timeR" to 484f, "feedback" to 0.64f, "mix" to 0.50f)),
-            mod("mix1", ModuleType.MIX_4, 1, 2, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f)),
-            mod("rvb1", ModuleType.FX_RVB1, 1, 3, mapOf("size" to 0.78f, "mix" to 0.24f)),
-            mod("out1", ModuleType.OUT, 1, 4, mapOf("gainDb" to -1.5f))
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 124f, "div1" to 2f, "div2" to 3f, "div3" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.30f, "snap" to 0.78f, "level" to 0.98f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.05f, "tone" to 0.74f, "snap" to 0.8f, "level" to 0.38f)),
+            mod("chd1", ModuleType.SEQ_CHORD, 0, 4, mapOf("length" to 8f, "octave" to 3f, "gateLen" to 0.25f), customData = mapOf("roots" to "0,0,5,5,7,7,3,3", "types" to "1,1,1,1,1,1,1,1")),
+            mod("saw1", ModuleType.SUPERSAW, 0, 5, mapOf("waves" to 5f, "detune" to 0.36f, "att" to 0.008f, "dec" to 0.16f, "sus" to 0.06f, "rel" to 0.20f, "gain" to 0.68f)),
+            mod("lfo1", ModuleType.LFO, 1, 0, mapOf("rate" to 0.18f, "depth" to 1.4f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 880f, "res" to 0.44f, "cvAmt" to 0.65f, "drive" to 1.5f)),
+            mod("dly1", ModuleType.FX_DLY1, 1, 2, mapOf("timeL" to 363f, "timeR" to 484f, "feedback" to 0.64f, "mix" to 0.50f)),
+            mod("mix1", ModuleType.MIX_4, 1, 3, mapOf("l1" to 0.84f, "p1" to -1f, "l2" to 0.84f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.70f)),
+            mod("rvb1", ModuleType.FX_RVB1, 1, 4, mapOf("size" to 0.78f, "mix" to 0.24f)),
+            mod("out1", ModuleType.OUT, 1, 5, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("m1", "clk1", "clk1", "chd1", "clk", 4),
-            cab("m2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("m2", "clk1", "clk3", "dseq1", "clk", 4),
+            cab("m15", "dseq1", "t1", "kick1", "trig", 2),
+            cab("m16", "dseq1", "t2", "hat1", "trig", 4),
+            cab("m17", "hat1", "out", "mix1", "in4", 2),
+            cab("m18", "lfo1", "sin", "vcf1", "cutCv", 3),
             cab("m3", "chd1", "cv1", "saw1", "cv", 1),
             cab("m4", "chd1", "gate", "saw1", "gate", 2),
             cab("m5", "saw1", "outL", "vcf1", "in", 0),
@@ -306,17 +379,29 @@ object FactoryPatches {
         rowCount = 2,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 130f, "div1" to 6f, "div2" to 3f)),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 1, mapOf("model" to 0f, "decay" to 0.30f, "snap" to 0.88f, "level" to 0.98f)),
-            mod("roll1", ModuleType.SEQ_ROLL, 0, 2, customData = mapOf("steps" to "0,7,12,7,3,7,10,7,5,10,12,10,3,7,10,12")),
-            mod("saw1", ModuleType.SUPERSAW, 0, 3, mapOf("waves" to 7f, "detune" to 0.46f, "att" to 0.008f, "dec" to 0.24f, "sus" to 0.16f, "rel" to 0.28f, "gain" to 0.62f)),
-            mod("mix1", ModuleType.MIX_4, 1, 0, mapOf("l1" to 0.80f, "p1" to -1f, "l2" to 0.80f, "p2" to 1f, "l3" to 0.98f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "decay" to 0.30f, "snap" to 0.88f, "level" to 0.98f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 4f, "tune" to 0f, "decay" to 0.14f, "tone" to 0.82f, "snap" to 0.78f, "level" to 0.34f)),
+            mod("roll1", ModuleType.SEQ_ROLL, 0, 4, customData = mapOf("steps" to "0,7,12,7,3,7,10,7,5,10,12,10,3,7,10,12")),
+            mod("saw1", ModuleType.SUPERSAW, 0, 5, mapOf("waves" to 7f, "detune" to 0.46f, "att" to 0.008f, "dec" to 0.24f, "sus" to 0.16f, "rel" to 0.28f, "gain" to 0.62f)),
+            mod("mix1", ModuleType.MIX_4, 1, 0, mapOf("l1" to 0.80f, "p1" to -1f, "l2" to 0.80f, "p2" to 1f, "l3" to 0.98f, "l4" to 0.68f)),
             mod("dly1", ModuleType.FX_DLY1, 1, 1, mapOf("timeL" to 231f, "timeR" to 346f, "feedback" to 0.48f, "mix" to 0.36f)),
             mod("rvb2", ModuleType.FX_RVB2, 1, 2, mapOf("decay" to 0.82f, "shimmer" to 0.34f, "mix" to 0.36f)),
             mod("out1", ModuleType.OUT, 1, 3, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
             cab("t1", "clk1", "clk1", "roll1", "clk", 4),
-            cab("t2", "clk1", "clk2", "kick1", "trig", 2),
+            cab("t2", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("t14", "dseq1", "t1", "kick1", "trig", 2),
+            cab("t15", "dseq1", "t2", "hat1", "trig", 4),
+            cab("t16", "hat1", "out", "mix1", "in4", 2),
             cab("t3", "roll1", "cv", "saw1", "cv", 1),
             cab("t4", "roll1", "gate", "saw1", "gate", 2),
             cab("t5", "saw1", "outL", "dly1", "inL", 0),
