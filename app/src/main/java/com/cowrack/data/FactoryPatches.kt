@@ -474,8 +474,8 @@ object FactoryPatches {
             mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to 0f, "fmAmt" to 0.0f)),
             mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.003f, "dec" to 0.22f, "sus" to 0.08f, "rel" to 0.10f)),
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.002f, "dec" to 0.18f, "sus" to 0.12f, "rel" to 0.08f)),
-            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 420f, "res" to 0.48f, "cvAmt" to 0.84f, "drive" to 2.6f)),
-            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.90f, "curve" to 0.80f)),
+            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 260f, "res" to 0.36f, "cvAmt" to 0.72f, "drive" to 1.8f)),
+            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.78f, "curve" to 0.45f)),
             mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.86f, "p1" to -1f, "l2" to 0.86f, "p2" to 1f, "l3" to 0.96f, "l4" to 0.72f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 1, mapOf("timeL" to 227f, "timeR" to 341f, "feedback" to 0.40f, "mix" to 0.26f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.0f))
@@ -507,8 +507,8 @@ object FactoryPatches {
                 slotIndex = 0,
                 name = "Tight Acid",
                 moduleParams = mapOf(
-                    "vcf1" to mapOf("cutoff" to 420f, "res" to 0.46f, "drive" to 2.2f),
-                    "env1" to mapOf("dec" to 0.20f, "sus" to 0.08f)
+                    "vcf1" to mapOf("cutoff" to 260f, "res" to 0.36f, "drive" to 1.8f),
+                    "env1" to mapOf("dec" to 0.22f, "sus" to 0.08f)
                 )
             ),
             RackSnapshot(
@@ -554,10 +554,10 @@ object FactoryPatches {
                 )
             ),
             mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -8f, "fmAmt" to 0.0f)),
-            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.24f, "sus" to 0.14f, "rel" to 0.12f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.22f, "sus" to 0.10f, "rel" to 0.12f)),
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.003f, "dec" to 0.20f, "sus" to 0.18f, "rel" to 0.10f)),
-            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 320f, "res" to 0.36f, "cvAmt" to 0.75f, "drive" to 3.9f)),
-            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.90f, "curve" to 0.72f)),
+            mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 210f, "res" to 0.24f, "cvAmt" to 0.65f, "drive" to 1.9f)),
+            mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.82f, "curve" to 0.42f)),
             mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f, "l4" to 0.68f)),
             mod("rvb1", ModuleType.FX_RVB1, 2, 1, mapOf("size" to 0.88f, "mix" to 0.24f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
