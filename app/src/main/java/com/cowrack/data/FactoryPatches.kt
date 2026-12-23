@@ -63,7 +63,7 @@ object FactoryPatches {
                 )
             ),
             mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
-            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.52f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.78f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
@@ -82,7 +82,7 @@ object FactoryPatches {
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.13f, "sus" to 0.35f, "rel" to 0.055f)),
             mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 240f, "res" to 0.18f, "cvAmt" to 0.72f, "drive" to 1.25f)),
             mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.58f, "lvl2" to 0.40f, "curve" to 0.25f)),
-            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.85f)),
             mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.0f)),
             mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
@@ -162,7 +162,7 @@ object FactoryPatches {
                 )
             ),
             mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
-            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.52f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.78f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.08f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.44f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
@@ -181,7 +181,7 @@ object FactoryPatches {
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.15f, "sus" to 0.40f, "rel" to 0.06f)),
             mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 260f, "res" to 0.16f, "cvAmt" to 0.70f, "drive" to 1.25f)),
             mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.56f, "lvl2" to 0.42f, "curve" to 0.25f)),
-            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.85f)),
             mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.0f)),
             mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
@@ -252,7 +252,7 @@ object FactoryPatches {
                 )
             ),
             mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.21f, "tone" to 0.48f, "snap" to 0.95f, "level" to 1.05f)),
-            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to 0f, "decay" to 0.15f, "tone" to 0.65f, "snap" to 0.85f, "level" to 0.50f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.15f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.76f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.74f, "snap" to 0.82f, "level" to 0.42f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
@@ -271,7 +271,7 @@ object FactoryPatches {
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.005f, "dec" to 0.135f, "sus" to 0.36f, "rel" to 0.055f)),
             mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 250f, "res" to 0.24f, "cvAmt" to 0.74f, "drive" to 1.30f)),
             mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.58f, "lvl2" to 0.38f, "curve" to 0.25f)),
-            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.65f)),
+            mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.85f)),
             mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 161f, "timeR" to 321f, "feedback" to 0.36f, "mix" to 0.0f)),
             mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
@@ -540,7 +540,7 @@ object FactoryPatches {
                 )
             ),
             mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -3f, "decay" to 0.42f, "tone" to 0.72f, "snap" to 0.98f, "level" to 1.1f)),
-            mod("clap1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to -1f, "decay" to 0.20f, "tone" to 0.68f, "snap" to 0.9f, "level" to 0.50f)),
+            mod("clap1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 2f, "tune" to -1f, "decay" to 0.20f, "tone" to 0.68f, "snap" to 0.9f, "level" to 0.72f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to -2f, "decay" to 0.08f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.45f)),
             mod(
                 "seq1", ModuleType.SEQ_TECH, 1, 0,
@@ -558,7 +558,7 @@ object FactoryPatches {
             mod("env2", ModuleType.ENV, 1, 3, mapOf("att" to 0.003f, "dec" to 0.20f, "sus" to 0.18f, "rel" to 0.10f)),
             mod("vcf1", ModuleType.VCF, 1, 4, mapOf("cutoff" to 210f, "res" to 0.24f, "cvAmt" to 0.65f, "drive" to 1.9f)),
             mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.82f, "curve" to 0.42f)),
-            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f, "l4" to 0.68f)),
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f, "l4" to 0.85f)),
             mod("rvb1", ModuleType.FX_RVB1, 2, 1, mapOf("size" to 0.88f, "mix" to 0.24f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
         ),
