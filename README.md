@@ -1,3 +1,5 @@
+[English](README.md) | [Español](README.es.md)
+
 <p align="center">
   <img src="assets/icon/app_icon.png" width="140" alt="CowRack Modular Synth Icon" />
 </p>
