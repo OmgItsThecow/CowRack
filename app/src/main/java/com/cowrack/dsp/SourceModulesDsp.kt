@@ -900,7 +900,7 @@ class DrumVoiceDsp(instanceId: String) : DspModule(instanceId, ModuleType.DRUM_V
                     (shell * (1f - tone * 0.4f) + svf.hp * (0.4f + punch * 0.6f) * ampEnv)
                 }
                 2 -> { // Analog Clap
-                    val burst = if (ampEnv > 0.85f || (ampEnv in 0.65f..0.78f)) 1f else 0.5f
+                    val burst = if (ampEnv > 0.85f || (ampEnv in 0.65f..0.78f)) (0.85f + punch * 0.55f) else 0.45f
                     svf.process(rng.nextBipolar(), 1150f + tone * 1800f, 0.55f)
                     svf.bp * 1.8f * ampEnv * burst
                 }
@@ -912,8 +912,8 @@ class DrumVoiceDsp(instanceId: String) : DspModule(instanceId, ModuleType.DRUM_V
                         if (metalPhases[m] >= 1f) metalPhases[m] -= 1f
                         sum += if (metalPhases[m] < 0.5f) 0.16f else -0.16f
                     }
-                    svf.process(sum + rng.nextBipolar() * 0.25f, 5200f + tone * 6000f, 0.3f)
-                    svf.hp * 1.6f * ampEnv
+                    svf.process(sum + rng.nextBipolar() * (0.15f + punch * 0.35f), 5200f + tone * 6000f, 0.3f)
+                    svf.hp * (1.2f + punch * 0.7f) * ampEnv
                 }
                 5 -> { // Tom
                     val f = (92f * pitchMul + pitchEnv * (80f + punch * 140f)).coerceIn(40f, 800f)
