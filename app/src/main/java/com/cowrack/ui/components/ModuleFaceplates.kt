@@ -253,11 +253,12 @@ fun EurorackModuleCard(
         }
 
         // Main Interactive Control Faceplate
+        val bodyScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(bodyScrollState, enabled = bodyScrollState.maxValue > 0)
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally
