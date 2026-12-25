@@ -865,7 +865,8 @@ class DrumVoiceDsp(instanceId: String) : DspModule(instanceId, ModuleType.DRUM_V
         val out = outBuf(0)
 
         val decayCoef = kotlin.math.exp(-1.0 / (decaySec * DspMath.SAMPLE_RATE)).toFloat()
-        val pDecayCoef = kotlin.math.exp(-1.0 / (0.045 * DspMath.SAMPLE_RATE)).toFloat()
+        val pDecaySec = if (model == 0) 0.022 else 0.045
+        val pDecayCoef = kotlin.math.exp(-1.0 / (pDecaySec * DspMath.SAMPLE_RATE)).toFloat()
 
         for (i in 0 until DspMath.BLOCK_SIZE) {
             if (inputConnected[0]) {

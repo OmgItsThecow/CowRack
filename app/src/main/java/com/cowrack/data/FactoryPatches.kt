@@ -62,7 +62,7 @@ object FactoryPatches {
                     "r2" to "0000100000001000"
                 )
             ),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.72f, "level" to 1.05f)),
             mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.78f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.42f)),
             mod(
@@ -161,7 +161,7 @@ object FactoryPatches {
                     "r2" to "0000100000001000"
                 )
             ),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.72f, "level" to 1.05f)),
             mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.78f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.08f, "tone" to 0.72f, "snap" to 0.8f, "level" to 0.44f)),
             mod(
@@ -251,7 +251,7 @@ object FactoryPatches {
                     "r2" to "0000100000001000"
                 )
             ),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.21f, "tone" to 0.48f, "snap" to 0.95f, "level" to 1.05f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.21f, "tone" to 0.48f, "snap" to 0.72f, "level" to 1.05f)),
             mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.15f, "tone" to 0.58f, "snap" to 0.90f, "level" to 0.76f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.06f, "tone" to 0.74f, "snap" to 0.82f, "level" to 0.42f)),
             mod(
@@ -410,7 +410,7 @@ object FactoryPatches {
                     "r1" to "1010101010101010"
                 )
             ),
-            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.20f, "snap" to 0.98f, "level" to 1.05f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.20f, "snap" to 0.75f, "level" to 1.05f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.055f, "tone" to 0.76f, "snap" to 0.85f, "level" to 0.40f)),
             mod("rand1", ModuleType.SEQ_RAND, 0, 4, mapOf("lock" to 0.72f, "range" to 2.4f, "density" to 0.78f)),
             mod("quant1", ModuleType.QUANT, 1, 0, mapOf("scale" to 8f, "octave" to 1f)),

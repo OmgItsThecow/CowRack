@@ -843,7 +843,7 @@ enum class ModuleType(
         code = "SEQ:DRUM",
         displayName = "8x16 Drum Pattern Seq",
         category = ModuleCategory.SEQUENCERS,
-        hpWidth = 26,
+        hpWidth = 36,
         description = "8-track by 16-step tactile rhythm sequencer outputting eight independent trigger channels.",
         ports = listOf(
             inPort("clk", "CLOCK", SignalKind.GATE_TRIG),

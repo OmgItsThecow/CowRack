@@ -1245,7 +1245,7 @@ private fun ModuleCustomBody(
         }
 
         ModuleType.SEQ_DRUM -> {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
                 for (t in 0..7) {
                     val rowStr = (module.customData["r$t"] ?: when (t) {
                         0 -> "1000100010001000"
@@ -1253,15 +1253,15 @@ private fun ModuleCustomBody(
                         2 -> "1010101010101010"
                         else -> "0000000000000000"
                     }).padEnd(16, '0')
-                    Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
                         for (s in 0..15) {
                             val on = rowStr[s] == '1'
                             val playNow = telemetry.activeStep == s
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(3.dp))
                                     .background(
                                         when {
                                             playNow && on -> Color.White
