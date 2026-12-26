@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,12 +34,17 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -147,6 +155,7 @@ fun RackCanvasView(
 
     var rackRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var rackContentSize by remember { mutableStateOf(IntSize.Zero) }
     val jackPositions = remember { mutableStateMapOf<Pair<String, String>, Offset>() }
     val railTopY = remember { mutableStateMapOf<Int, Float>() }
     val moduleLeftX = remember { mutableStateMapOf<String, Float>() }
@@ -155,7 +164,45 @@ fun RackCanvasView(
     var pendingPatchPort by remember { mutableStateOf<PortRef?>(null) }
     var showPatchHint by remember { mutableStateOf(true) }
 
+    var isOverviewMode by remember { mutableStateOf(false) }
+    var overviewScale by remember { mutableFloatStateOf(0.45f) }
+    var overviewPanX by remember { mutableFloatStateOf(0f) }
+    var overviewPanY by remember { mutableFloatStateOf(0f) }
+
     val density = LocalDensity.current
+    val overviewPadPx = with(density) { 28.dp.toPx() }
+    fun computeFitScale(): Float {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0 ||
+            rackContentSize.width <= 0 || rackContentSize.height <= 0
+        ) {
+            return 0.45f
+        }
+        val availW = (viewportSize.width - overviewPadPx).coerceAtLeast(100f)
+        val availH = (viewportSize.height - overviewPadPx).coerceAtLeast(100f)
+        return min(availW / rackContentSize.width.toFloat(), availH / rackContentSize.height.toFloat())
+            .coerceIn(0.16f, 0.85f)
+    }
+    fun resetOverviewFit() {
+        val fit = computeFitScale()
+        overviewScale = fit
+        overviewPanX = (viewportSize.width - rackContentSize.width * fit) * 0.5f
+        overviewPanY = (viewportSize.height - rackContentSize.height * fit) * 0.5f
+    }
+    fun enterOverviewMode() {
+        pendingPatchPort = null
+        resetOverviewFit()
+        isOverviewMode = true
+    }
+    fun adjustOverviewZoom(factor: Float) {
+        val minS = min(computeFitScale(), 0.16f)
+        val newScale = (overviewScale * factor).coerceIn(minS, 0.92f)
+        val ratio = newScale / overviewScale.coerceAtLeast(0.01f)
+        val cx = viewportSize.width * 0.5f
+        val cy = viewportSize.height * 0.5f
+        overviewPanX = cx - (cx - overviewPanX) * ratio
+        overviewPanY = cy - (cy - overviewPanY) * ratio
+        overviewScale = newScale
+    }
     val isPortrait = if (viewportSize.width > 0 && viewportSize.height > 0) {
         viewportSize.height > viewportSize.width
     } else {
@@ -254,6 +301,11 @@ fun RackCanvasView(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
         label = "rackStepY"
     )
+    val renderScale by animateFloatAsState(
+        targetValue = if (isOverviewMode) overviewScale else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "rackOverviewScale"
+    )
 
     // Trace active upstream & downstream signal path around selected module
     val (tracedModules, tracedCables) = remember(highlightSignalPath, selectedModuleId, patch.cables) {
@@ -293,6 +345,7 @@ fun RackCanvasView(
     val swipeThresholdPx = with(density) { 36.dp.toPx() }
     val latestDisplayRails by rememberUpdatedState(displayRails)
     val latestMaxCol by rememberUpdatedState(maxColInActiveRow)
+    val latestIsOverview by rememberUpdatedState(isOverviewMode)
 
     Box(
         modifier = Modifier
@@ -321,6 +374,7 @@ fun RackCanvasView(
                         stepped = false
                     },
                     onDrag = { change, dragAmount ->
+                        if (latestIsOverview) return@detectDragGestures
                         change.consume()
                         if (stepped) return@detectDragGestures
                         accX += dragAmount.x
@@ -357,16 +411,22 @@ fun RackCanvasView(
                 )
             }
     ) {
-        // Structured Rack Case Surface stepped by (Row, Col)
+        // Structured Rack Case Surface stepped by (Row, Col) or zoomed out in panoramic overview
         Box(
             modifier = Modifier
                 .wrapContentSize(unbounded = true, align = Alignment.TopStart)
                 .graphicsLayer(
-                    translationX = animX,
-                    translationY = animY
+                    transformOrigin = TransformOrigin(0f, 0f),
+                    scaleX = renderScale,
+                    scaleY = renderScale,
+                    translationX = if (isOverviewMode) overviewPanX else animX,
+                    translationY = if (isOverviewMode) overviewPanY else animY
                 )
                 .onGloballyPositioned { coords ->
                     rackRootCoords = coords
+                    if (rackContentSize != coords.size) {
+                        rackContentSize = coords.size
+                    }
                 }
         ) {
             Column(
@@ -580,11 +640,76 @@ fun RackCanvasView(
             }
         }
 
+        // Read-Only Panoramic Overview Shield: blocks all knob/slider/jack/button interactions while zoomed out
+        if (isOverviewMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { centroid, pan, zoom, _ ->
+                            val oldScale = overviewScale
+                            val minS = min(computeFitScale(), 0.16f)
+                            val newScale = (oldScale * zoom).coerceIn(minS, 0.92f)
+                            val ratio = newScale / oldScale.coerceAtLeast(0.01f)
+                            overviewPanX = centroid.x - (centroid.x - overviewPanX) * ratio + pan.x
+                            overviewPanY = centroid.y - (centroid.y - overviewPanY) * ratio + pan.y
+                            overviewScale = newScale
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { isOverviewMode = false }
+                        )
+                    }
+            )
+        }
+
+        // Panoramic Overview Read-Only Banner (top-center when zoomed out)
+        if (isOverviewMode) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CowRackColors.BgPanel.copy(alpha = 0.94f))
+                    .border(1.2.dp, CowRackColors.Amber, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = null,
+                    tint = CowRackColors.Amber,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "OVERVIEW • READ-ONLY",
+                    color = CowRackColors.Amber,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "100%",
+                    color = Color.Black,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CowRackColors.Amber)
+                        .clickable { isOverviewMode = false }
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+
         // Active Tap-to-Patch Banner (top-center when a jack is selected)
         if (pendingPatchPort != null && showPatchHint) {
             showPatchHint = false
         }
-        if (pendingPatchPort == null && showPatchHint) {
+        if (!isOverviewMode && pendingPatchPort == null && showPatchHint) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -730,6 +855,79 @@ fun RackCanvasView(
                     .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(20.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
+                if (isOverviewMode) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CowRackColors.BgCard)
+                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .clickable { adjustOverviewZoom(0.82f) }
+                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", tint = CowRackColors.TextPrimary, modifier = Modifier.size(13.dp))
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CowRackColors.BgCard)
+                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .clickable { resetOverviewFit() }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "FIT ${(overviewScale * 100f).roundToInt()}%",
+                            color = CowRackColors.Amber,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CowRackColors.BgCard)
+                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .clickable { adjustOverviewZoom(1.22f) }
+                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", tint = CowRackColors.TextPrimary, modifier = Modifier.size(13.dp))
+                    }
+                }
+
+                // Panoramic Read-Only Overview Toggle
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isOverviewMode) CowRackColors.Amber.copy(alpha = 0.2f) else CowRackColors.BgCard)
+                        .border(0.7.dp, if (isOverviewMode) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (isOverviewMode) {
+                                isOverviewMode = false
+                            } else {
+                                enterOverviewMode()
+                            }
+                        }
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ZoomOutMap,
+                        contentDescription = null,
+                        tint = if (isOverviewMode) CowRackColors.Amber else CowRackColors.TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        text = if (isOverviewMode) "EXIT VIEW" else "OVERVIEW",
+                        color = if (isOverviewMode) CowRackColors.Amber else CowRackColors.TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
                 // Show/Hide Cables Toggle (static label)
                 val cablesVisible = cableOpacity > 0.5f
                 Row(
