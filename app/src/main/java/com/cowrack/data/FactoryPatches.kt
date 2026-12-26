@@ -20,7 +20,12 @@ object FactoryPatches {
             dubMinimalTechno(),
             melodicTechnoTrance(),
             westCoastIdm(),
-            ambientShimmer()
+            ambientShimmer(),
+            berlinSchool(),
+            synthwave(),
+            psychedelicRock(),
+            idmGlitch(),
+            progressiveTrance()
         )
     }
 
@@ -734,6 +739,283 @@ object FactoryPatches {
             cab("s7", "dly1", "outR", "rvb2", "inR", 5),
             cab("s8", "rvb2", "outL", "out1", "inL", 0),
             cab("s9", "rvb2", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 9. Berlin School (108 BPM) — Hypnotic analog sequencer arp + sweeping filter & dotted delay
+    private fun berlinSchool() = RackPatch(
+        id = "factory_berlin_school",
+        name = "Berlin School (108 BPM)",
+        description = "108 BPM hypnotic analog 16th-note sequence with slow LFO filter sweeps, ping-pong delay & spacious shimmer reverb.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 108f, "div1" to 6f, "div2" to 2f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 1,
+                mapOf("octave" to 3f, "slideTime" to 0.03f, "gateLen" to 0.62f),
+                customData = mapOf(
+                    "notes" to "0,3,7,10,12,10,7,3,0,5,7,12,10,7,5,3",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "1111111111111111",
+                    "accents" to "1000100010001010",
+                    "slides" to "0000000000000000",
+                    "vel" to "0.95,0.6,0.75,0.55,0.92,0.65,0.78,0.6,0.95,0.62,0.8,0.58,0.9,0.65,0.75,0.6"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 0, 2, mapOf("coarse" to 0f, "fmAmt" to 0.0f)),
+            mod("lfo1", ModuleType.LFO, 0, 3, mapOf("rate" to 0.11f, "depth" to 1.8f)),
+            mod("env1", ModuleType.ENV, 1, 0, mapOf("att" to 0.008f, "dec" to 0.24f, "sus" to 0.18f, "rel" to 0.22f)),
+            mod("vcf1", ModuleType.VCF, 1, 1, mapOf("cutoff" to 420f, "res" to 0.34f, "cvAmt" to 0.68f, "drive" to 1.15f)),
+            mod("vca1", ModuleType.VCA, 1, 2, mapOf("lvl1" to 0.72f, "curve" to 0.3f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 0, mapOf("timeL" to 278f, "timeR" to 417f, "feedback" to 0.54f, "mix" to 0.42f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 1, mapOf("decay" to 0.88f, "shimmer" to 0.28f, "mix" to 0.36f)),
+            mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("bs1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("bs2", "seq1", "cv", "vco1", "pitch", 1),
+            cab("bs3", "seq1", "gate", "env1", "gate", 2),
+            cab("bs4", "vco1", "saw", "vcf1", "in", 0),
+            cab("bs5", "env1", "env", "vcf1", "cutCv", 3),
+            cab("bs6", "lfo1", "sin", "vcf1", "cutCv", 6),
+            cab("bs7", "vcf1", "lp", "vca1", "in1", 0),
+            cab("bs8", "env1", "env", "vca1", "cv1", 3),
+            cab("bs9", "vca1", "mix", "dly1", "inL", 0),
+            cab("bs10", "vca1", "mix", "dly1", "inR", 5),
+            cab("bs11", "dly1", "outL", "rvb2", "inL", 0),
+            cab("bs12", "dly1", "outR", "rvb2", "inR", 5),
+            cab("bs13", "rvb2", "outL", "out1", "inL", 0),
+            cab("bs14", "rvb2", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 10. Synthwave (112 BPM) — Retro 80s pulsing saw bass + punchy drums + lush supersaw pad
+    private fun synthwave() = RackPatch(
+        id = "factory_synthwave",
+        name = "Synthwave (112 BPM)",
+        description = "112 BPM retro 80s pulsing saw bass, punchy kick & snare, and warm wide Supersaw chords in stereo delay and reverb.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 112f, "div1" to 6f, "div2" to 0f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.25f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0000100000001000",
+                    "r2" to "1010101010101010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.28f, "tone" to 0.52f, "snap" to 0.65f, "level" to 1.0f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to -1f, "decay" to 0.24f, "tone" to 0.62f, "snap" to 0.88f, "level" to 0.82f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.07f, "tone" to 0.72f, "snap" to 0.7f, "level" to 0.36f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 2f, "slideTime" to 0.02f, "gateLen" to 0.65f),
+                customData = mapOf(
+                    "notes" to "0,0,0,0,0,0,0,0,5,5,5,5,7,7,3,3",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "1010101010101010",
+                    "accents" to "1010101010101010",
+                    "slides" to "0000000000000000",
+                    "vel" to "0.95,0.6,0.9,0.6,0.95,0.6,0.9,0.6,0.95,0.6,0.9,0.6,0.95,0.6,0.9,0.6"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -12f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.005f, "dec" to 0.14f, "sus" to 0.22f, "rel" to 0.09f)),
+            mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 380f, "res" to 0.24f, "cvAmt" to 0.65f, "drive" to 1.2f)),
+            mod("vca1", ModuleType.VCA, 1, 4, mapOf("lvl1" to 0.7f, "curve" to 0.25f)),
+            mod("chd1", ModuleType.SEQ_CHORD, 2, 0, mapOf("length" to 4f, "octave" to 3f, "gateLen" to 0.9f), customData = mapOf("roots" to "0,8,5,7", "types" to "2,0,2,0")),
+            mod("saw1", ModuleType.SUPERSAW, 2, 1, mapOf("waves" to 7f, "detune" to 0.42f, "att" to 0.18f, "dec" to 0.8f, "sus" to 0.72f, "rel" to 1.2f, "gain" to 0.42f)),
+            mod("mix1", ModuleType.MIX_4, 2, 2, mapOf("l1" to 0.9f, "l2" to 0.78f, "l3" to 0.45f, "l4" to 0.82f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 3, mapOf("decay" to 0.82f, "shimmer" to 0.22f, "mix" to 0.32f)),
+            mod("out1", ModuleType.OUT, 2, 4, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("sw1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("sw2", "clk1", "clk1", "seq1", "clk", 4),
+            cab("sw3", "clk1", "clk2", "chd1", "clk", 4),
+            cab("sw4", "dseq1", "t1", "kick1", "trig", 2),
+            cab("sw5", "dseq1", "t2", "snare1", "trig", 5),
+            cab("sw6", "dseq1", "t3", "hat1", "trig", 4),
+            cab("sw7", "seq1", "cv", "vco1", "pitch", 1),
+            cab("sw8", "seq1", "gate", "env1", "gate", 2),
+            cab("sw9", "vco1", "saw", "vcf1", "in", 0),
+            cab("sw10", "env1", "env", "vcf1", "cutCv", 3),
+            cab("sw11", "vcf1", "lp", "vca1", "in1", 0),
+            cab("sw12", "env1", "env", "vca1", "cv1", 3),
+            cab("sw13", "chd1", "cv1", "saw1", "cv", 1),
+            cab("sw14", "chd1", "gate", "saw1", "gate", 2),
+            cab("sw15", "kick1", "out", "mix1", "in1", 6),
+            cab("sw16", "snare1", "out", "mix1", "in2", 5),
+            cab("sw17", "hat1", "out", "mix1", "in3", 2),
+            cab("sw18", "vca1", "mix", "mix1", "in4", 0),
+            cab("sw19", "saw1", "outL", "rvb2", "inL", 0),
+            cab("sw20", "saw1", "outR", "rvb2", "inR", 5),
+            cab("sw21", "mix1", "outL", "rvb2", "inL", 0),
+            cab("sw22", "mix1", "outR", "rvb2", "inR", 5),
+            cab("sw23", "rvb2", "outL", "out1", "inL", 0),
+            cab("sw24", "rvb2", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 11. Psychedelic Rock & Jam Electronics (116 BPM) — Phased plucked jam lead + groove
+    private fun psychedelicRock() = RackPatch(
+        id = "factory_psychedelic_rock",
+        name = "Psychedelic Rock & Jam",
+        description = "116 BPM swirling phased plucked lead with resonant delay echoes over a loose jam-band drum groove.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 116f, "div1" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.25f),
+                customData = mapOf(
+                    "r0" to "1000010010100000",
+                    "r1" to "0000100000001001",
+                    "r2" to "1010101010101110"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 0f, "decay" to 0.26f, "tone" to 0.48f, "snap" to 0.55f, "level" to 0.92f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 1f, "decay" to 0.2f, "tone" to 0.65f, "snap" to 0.72f, "level" to 0.74f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 0f, "decay" to 0.08f, "tone" to 0.68f, "snap" to 0.6f, "level" to 0.4f)),
+            mod("roll1", ModuleType.SEQ_ROLL, 1, 0, customData = mapOf("steps" to "0,-1,3,5,7,-1,10,7,5,3,0,-1,7,10,12,10")),
+            mod("plk1", ModuleType.PLUCK, 1, 1, mapOf("engine" to 0f, "structure" to 0.48f, "brightness" to 0.76f, "damping" to 0.72f, "gain" to 1.0f)),
+            mod("phs1", ModuleType.FX_PHASE, 1, 2, mapOf("rate" to 0.38f, "depth" to 0.82f, "center" to 650f, "feedback" to 0.55f, "mix" to 0.68f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 0, mapOf("timeL" to 258f, "timeR" to 388f, "feedback" to 0.52f, "mix" to 0.38f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 1, mapOf("decay" to 0.84f, "shimmer" to 0.2f, "mix" to 0.32f)),
+            mod("mix1", ModuleType.MIX_4, 2, 2, mapOf("l1" to 0.9f, "l2" to 0.72f, "l3" to 0.42f, "l4" to 0.92f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
+        ),
+        cables = listOf(
+            cab("pr1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("pr2", "clk1", "clk1", "roll1", "clk", 4),
+            cab("pr3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("pr4", "dseq1", "t2", "snare1", "trig", 5),
+            cab("pr5", "dseq1", "t3", "hat1", "trig", 4),
+            cab("pr6", "roll1", "cv", "plk1", "pitch", 1),
+            cab("pr7", "roll1", "gate", "plk1", "strum", 2),
+            cab("pr8", "plk1", "outL", "phs1", "inL", 0),
+            cab("pr9", "plk1", "outR", "phs1", "inR", 5),
+            cab("pr10", "phs1", "outL", "dly1", "inL", 0),
+            cab("pr11", "phs1", "outR", "dly1", "inR", 5),
+            cab("pr12", "dly1", "outL", "rvb2", "inL", 0),
+            cab("pr13", "dly1", "outR", "rvb2", "inR", 5),
+            cab("pr14", "kick1", "out", "mix1", "in1", 6),
+            cab("pr15", "snare1", "out", "mix1", "in2", 5),
+            cab("pr16", "hat1", "out", "mix1", "in3", 2),
+            cab("pr17", "rvb2", "outL", "mix1", "in4", 0),
+            cab("pr18", "mix1", "outL", "out1", "inL", 0),
+            cab("pr19", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 12. IDM & Glitch (132 BPM) — Euclidean rhythms + Turing random FM + bitcrush & granular cloud
+    private fun idmGlitch() = RackPatch(
+        id = "factory_idm_glitch",
+        name = "IDM & Glitch (132 BPM)",
+        description = "132 BPM Euclidean micro-percussion, Turing random FM blips, bitcrushing & granular stutter textures.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 132f, "div1" to 6f)),
+            mod("euc1", ModuleType.EUCLID, 0, 1, mapOf("s1" to 16f, "f1" to 5f, "r1" to 0f, "s2" to 12f, "f2" to 7f, "r2" to 2f, "s3" to 15f, "f3" to 4f, "r3" to 1f)),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.14f, "tone" to 0.5f, "snap" to 0.85f, "level" to 0.92f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 3f, "decay" to 0.045f, "tone" to 0.85f, "snap" to 0.9f, "level" to 0.48f)),
+            mod("rnd1", ModuleType.SEQ_RAND, 1, 0, mapOf("lock" to 0.55f, "length" to 8f, "range" to 1.75f, "density" to 0.72f)),
+            mod("fm1", ModuleType.FM_OP, 1, 1, mapOf("ratio" to 3.5f, "index" to 3.2f, "feedback" to 0.35f, "decay" to 0.18f, "modEnv" to 0.78f)),
+            mod("bit1", ModuleType.FX_BIT, 1, 2, mapOf("bits" to 6f, "downsample" to 5f, "mix" to 0.48f)),
+            mod("grn1", ModuleType.FX_GRAIN, 2, 0, mapOf("size" to 0.08f, "density" to 0.78f, "pitch" to 12f)),
+            mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.92f, "l2" to 0.58f, "l3" to 0.75f, "l4" to 0.65f)),
+            mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("id1", "clk1", "clk1", "euc1", "clk", 4),
+            cab("id2", "clk1", "clk1", "rnd1", "clk", 4),
+            cab("id3", "euc1", "out1", "kick1", "trig", 2),
+            cab("id4", "euc1", "out2", "hat1", "trig", 4),
+            cab("id5", "rnd1", "cv", "fm1", "pitch", 1),
+            cab("id6", "euc1", "out3", "fm1", "gate", 2),
+            cab("id7", "fm1", "out", "bit1", "inL", 0),
+            cab("id8", "fm1", "out", "bit1", "inR", 5),
+            cab("id9", "bit1", "outL", "grn1", "inL", 0),
+            cab("id10", "bit1", "outR", "grn1", "inR", 5),
+            cab("id11", "kick1", "out", "mix1", "in1", 6),
+            cab("id12", "hat1", "out", "mix1", "in2", 2),
+            cab("id13", "bit1", "outL", "mix1", "in3", 0),
+            cab("id14", "grn1", "outL", "mix1", "in4", 5),
+            cab("id15", "mix1", "outL", "out1", "inL", 0),
+            cab("id16", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 13. Progressive Trance (128 BPM) — Driving 4/4 kick, rolling bass & wide supersaw chords
+    private fun progressiveTrance() = RackPatch(
+        id = "factory_progressive_trance",
+        name = "Progressive Trance (128 BPM)",
+        description = "128 BPM driving 4/4 kick, offbeat hats, rolling muted bassline & wide evolving Supersaw chords bathed in delay and shimmer.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 128f, "div1" to 6f, "div2" to 0f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.24f, "tone" to 0.46f, "snap" to 0.72f, "level" to 1.0f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.085f, "tone" to 0.75f, "snap" to 0.8f, "level" to 0.44f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.16f, "tone" to 0.6f, "snap" to 0.85f, "level" to 0.68f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 2f, "slideTime" to 0.03f, "gateLen" to 0.62f),
+                customData = mapOf(
+                    "notes" to "0,0,0,0,0,0,0,0,3,3,3,3,5,5,7,5",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "0111011101110111",
+                    "accents" to "0010001000100010",
+                    "slides" to "0000000000000000",
+                    "vel" to "0,0.6,0.92,0.82,0,0.6,0.92,0.82,0,0.6,0.92,0.82,0,0.6,0.92,0.82"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -12f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.11f, "sus" to 0.1f, "rel" to 0.06f)),
+            mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 260f, "res" to 0.22f, "cvAmt" to 0.68f, "drive" to 1.2f)),
+            mod("vca1", ModuleType.VCA, 1, 4, mapOf("lvl1" to 0.66f, "curve" to 0.25f)),
+            mod("chd1", ModuleType.SEQ_CHORD, 2, 0, mapOf("length" to 4f, "octave" to 3f, "gateLen" to 0.88f), customData = mapOf("roots" to "0,3,5,7", "types" to "2,0,2,2")),
+            mod("saw1", ModuleType.SUPERSAW, 2, 1, mapOf("waves" to 7f, "detune" to 0.48f, "att" to 0.45f, "dec" to 1.1f, "sus" to 0.74f, "rel" to 1.8f, "gain" to 0.44f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 234f, "timeR" to 352f, "feedback" to 0.48f, "mix" to 0.34f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 3, mapOf("decay" to 0.9f, "shimmer" to 0.45f, "mix" to 0.42f)),
+            mod("mix1", ModuleType.MIX_4, 2, 4, mapOf("l1" to 0.92f, "l2" to 0.55f, "l3" to 0.82f, "l4" to 0.86f)),
+            mod("out1", ModuleType.OUT, 2, 5, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("pt1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("pt2", "clk1", "clk1", "seq1", "clk", 4),
+            cab("pt3", "clk1", "clk2", "chd1", "clk", 4),
+            cab("pt4", "dseq1", "t1", "kick1", "trig", 2),
+            cab("pt5", "dseq1", "t2", "hat1", "trig", 4),
+            cab("pt6", "dseq1", "t3", "snare1", "trig", 5),
+            cab("pt7", "seq1", "cv", "vco1", "pitch", 1),
+            cab("pt8", "seq1", "gate", "env1", "gate", 2),
+            cab("pt9", "vco1", "saw", "vcf1", "in", 0),
+            cab("pt10", "env1", "env", "vcf1", "cutCv", 3),
+            cab("pt11", "vcf1", "lp", "vca1", "in1", 0),
+            cab("pt12", "env1", "env", "vca1", "cv1", 3),
+            cab("pt13", "chd1", "cv1", "saw1", "cv", 1),
+            cab("pt14", "chd1", "gate", "saw1", "gate", 2),
+            cab("pt15", "saw1", "outL", "dly1", "inL", 0),
+            cab("pt16", "saw1", "outR", "dly1", "inR", 5),
+            cab("pt17", "dly1", "outL", "rvb2", "inL", 0),
+            cab("pt18", "dly1", "outR", "rvb2", "inR", 5),
+            cab("pt19", "kick1", "out", "mix1", "in1", 6),
+            cab("pt20", "hat1", "out", "mix1", "in2", 2),
+            cab("pt21", "vca1", "mix", "mix1", "in3", 0),
+            cab("pt22", "rvb2", "outL", "mix1", "in4", 5),
+            cab("pt23", "mix1", "outL", "out1", "inL", 0),
+            cab("pt24", "mix1", "outR", "out1", "inR", 5)
         )
     )
 }
