@@ -46,7 +46,7 @@ object FactoryPatches {
             goaTrance(),
             ukDrill(),
             frenchHouse()
-        )
+        ).map { it.copy(performanceMapping = FactoryPerformanceMappings.forPatch(it) ?: PerformanceMappings.auto(it)) }
     }
 
     fun defaultPatch(): RackPatch = ALL.first()
