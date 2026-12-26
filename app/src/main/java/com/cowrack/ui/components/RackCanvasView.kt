@@ -558,6 +558,13 @@ fun RackCanvasView(
                                             }
                                         }
                                     )
+                                    if (isOverviewMode) {
+                                        CartoonOverviewModuleOverlay(
+                                            module = mod,
+                                            isDimmed = isDimmed,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    }
                                 }
                             }
 
@@ -848,52 +855,52 @@ fun RackCanvasView(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(CowRackColors.BgPanel.copy(alpha = 0.92f))
-                    .border(1.dp, CowRackColors.BorderHairline, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(CowRackColors.BgPanel.copy(alpha = 0.94f))
+                    .border(1.2.dp, CowRackColors.BorderHairline, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
                 if (isOverviewMode) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(CowRackColors.BgCard)
-                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .border(0.9.dp, CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
                             .clickable { adjustOverviewZoom(0.82f) }
-                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
                     ) {
-                        Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", tint = CowRackColors.TextPrimary, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Default.ZoomOut, contentDescription = "Zoom Out", tint = CowRackColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(CowRackColors.BgCard)
-                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .border(0.9.dp, CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
                             .clickable { resetOverviewFit() }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = "FIT ${(overviewScale * 100f).roundToInt()}%",
                             color = CowRackColors.Amber,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(CowRackColors.BgCard)
-                            .border(0.7.dp, CowRackColors.BorderHairline, RoundedCornerShape(8.dp))
+                            .border(0.9.dp, CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
                             .clickable { adjustOverviewZoom(1.22f) }
-                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
                     ) {
-                        Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", tint = CowRackColors.TextPrimary, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Default.ZoomIn, contentDescription = "Zoom In", tint = CowRackColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -901,9 +908,9 @@ fun RackCanvasView(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isOverviewMode) CowRackColors.Amber.copy(alpha = 0.2f) else CowRackColors.BgCard)
-                        .border(0.7.dp, if (isOverviewMode) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isOverviewMode) CowRackColors.Amber.copy(alpha = 0.22f) else CowRackColors.BgCard)
+                        .border(0.9.dp, if (isOverviewMode) CowRackColors.Amber else CowRackColors.BorderHairline, RoundedCornerShape(12.dp))
                         .clickable {
                             if (isOverviewMode) {
                                 isOverviewMode = false
@@ -911,20 +918,20 @@ fun RackCanvasView(
                                 enterOverviewMode()
                             }
                         }
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.ZoomOutMap,
                         contentDescription = null,
                         tint = if (isOverviewMode) CowRackColors.Amber else CowRackColors.TextSecondary,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(3.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = if (isOverviewMode) "EXIT VIEW" else "OVERVIEW",
                         color = if (isOverviewMode) CowRackColors.Amber else CowRackColors.TextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
 
@@ -933,15 +940,15 @@ fun RackCanvasView(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (cablesVisible) CowRackColors.Turquoise.copy(alpha = 0.18f) else CowRackColors.BgCard)
-                        .border(0.7.dp, if (cablesVisible) CowRackColors.Turquoise else CowRackColors.BorderHairline, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (cablesVisible) CowRackColors.Turquoise.copy(alpha = 0.2f) else CowRackColors.BgCard)
+                        .border(0.9.dp, if (cablesVisible) CowRackColors.Turquoise else CowRackColors.BorderHairline, RoundedCornerShape(12.dp))
                         .clickable { onCycleCableOpacity() }
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                 ) {
-                    Icon(Icons.Default.Cable, null, tint = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(if (cablesVisible) "HIDE CABLES" else "SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Cable, null, tint = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (cablesVisible) "HIDE CABLES" else "SHOW CABLES", color = if (cablesVisible) CowRackColors.Turquoise else CowRackColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -1043,3 +1050,171 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatenaryCable(
         )
     }
 }
+
+@Composable
+private fun CartoonOverviewModuleOverlay(
+    module: ModuleInstance,
+    isDimmed: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val accent = module.type.category.accentColor
+    val alpha = if (isDimmed) 0.4f else 1f
+    val cardBg = Color(0xFF1A2230)
+    val inkColor = Color(0xFF090C11)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg.copy(alpha = alpha))
+            .border(4.dp, inkColor.copy(alpha = alpha), RoundedCornerShape(14.dp))
+            .border(2.5.dp, accent.copy(alpha = alpha * 0.9f), RoundedCornerShape(14.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Bold cartoon header badge
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = alpha))
+                    .border(2.5.dp, inkColor.copy(alpha = alpha), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = module.type.code,
+                    color = inkColor,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+
+            // Stylized cartoon illustration per module category
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 12.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val r = min(w, h) * 0.28f
+
+                when (module.type.category) {
+                    com.cowrack.model.ModuleCategory.SEQUENCERS -> {
+                        // Chunky cartoon step pads grid
+                        val cols = 4
+                        val rows = 3
+                        val gap = min(w, h) * 0.08f
+                        val padW = (w - gap * (cols - 1)) / cols
+                        val padH = (h - gap * (rows - 1)) / rows
+                        for (rr in 0 until rows) {
+                            for (cc in 0 until cols) {
+                                val lit = (rr + cc) % 2 == 0
+                                val topLeft = Offset(cc * (padW + gap), rr * (padH + gap))
+                                drawRoundRect(
+                                    color = if (lit) accent.copy(alpha = alpha) else Color(0xFF2D3A4E).copy(alpha = alpha),
+                                    topLeft = topLeft,
+                                    size = Size(padW, padH),
+                                    cornerRadius = CornerRadius(10f, 10f)
+                                )
+                                drawRoundRect(
+                                    color = inkColor.copy(alpha = alpha),
+                                    topLeft = topLeft,
+                                    size = Size(padW, padH),
+                                    cornerRadius = CornerRadius(10f, 10f),
+                                    style = Stroke(width = 4f)
+                                )
+                            }
+                        }
+                    }
+
+                    com.cowrack.model.ModuleCategory.SOURCES,
+                    com.cowrack.model.ModuleCategory.SYNTHS -> {
+                        // Playful bold sine wave
+                        val path = Path()
+                        val steps = 28
+                        for (i in 0..steps) {
+                            val t = i.toFloat() / steps
+                            val px = t * w
+                            val py = cy + sin(t * 4f * Math.PI.toFloat()) * (h * 0.28f)
+                            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        drawPath(path, color = inkColor.copy(alpha = alpha), style = Stroke(width = 16f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        drawPath(path, color = accent.copy(alpha = alpha), style = Stroke(width = 9f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
+
+                    com.cowrack.model.ModuleCategory.MIXERS,
+                    com.cowrack.model.ModuleCategory.METERS -> {
+                        // Chunky equalizer bars
+                        val heights = listOf(0.45f, 0.85f, 0.65f, 0.92f)
+                        val gap = w * 0.08f
+                        val barW = (w - gap * (heights.size - 1)) / heights.size
+                        heights.forEachIndexed { idx, frac ->
+                            val bh = h * frac
+                            val tl = Offset(idx * (barW + gap), h - bh)
+                            drawRoundRect(
+                                color = accent.copy(alpha = alpha),
+                                topLeft = tl,
+                                size = Size(barW, bh),
+                                cornerRadius = CornerRadius(10f, 10f)
+                            )
+                            drawRoundRect(
+                                color = inkColor.copy(alpha = alpha),
+                                topLeft = tl,
+                                size = Size(barW, bh),
+                                cornerRadius = CornerRadius(10f, 10f),
+                                style = Stroke(width = 4f)
+                            )
+                        }
+                    }
+
+                    else -> {
+                        // Big chunky cartoon dial / knob
+                        drawCircle(color = inkColor.copy(alpha = alpha), radius = r + 6f, center = Offset(cx, cy))
+                        drawCircle(color = accent.copy(alpha = alpha), radius = r, center = Offset(cx, cy))
+                        drawCircle(color = Color.White.copy(alpha = alpha * 0.85f), radius = r * 0.68f, center = Offset(cx, cy))
+                        drawCircle(color = inkColor.copy(alpha = alpha), radius = r * 0.68f, center = Offset(cx, cy), style = Stroke(width = 5f))
+                        // Indicator tick
+                        drawLine(
+                            color = inkColor.copy(alpha = alpha),
+                            start = Offset(cx, cy),
+                            end = Offset(cx + r * 0.42f, cy - r * 0.42f),
+                            strokeWidth = 8f,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    }
+                }
+            }
+
+            // Bottom chunky name pill
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF0E141E).copy(alpha = alpha))
+                    .border(2.dp, accent.copy(alpha = alpha * 0.7f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = module.type.displayName.uppercase(),
+                    color = Color.White.copy(alpha = alpha),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
