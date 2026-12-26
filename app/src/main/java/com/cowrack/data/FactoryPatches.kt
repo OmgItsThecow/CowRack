@@ -25,7 +25,15 @@ object FactoryPatches {
             synthwave(),
             psychedelicRock(),
             idmGlitch(),
-            progressiveTrance()
+            progressiveTrance(),
+            lofiHipHop(),
+            drumAndBass(),
+            dubstep(),
+            deepHouse(),
+            breakbeatElectro(),
+            downtempoTripHop(),
+            chiptune(),
+            darkAmbientDrone()
         )
     }
 
@@ -1016,6 +1024,381 @@ object FactoryPatches {
             cab("pt22", "rvb2", "outL", "mix1", "in4", 5),
             cab("pt23", "mix1", "outL", "out1", "inL", 0),
             cab("pt24", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 14. Lo-Fi Hip-Hop / Boom Bap (86 BPM) — Dusty drums, warm chords & vinyl turntable
+    private fun lofiHipHop() = RackPatch(
+        id = "factory_lofi_hiphop",
+        name = "Lo-Fi Hip-Hop (86 BPM)",
+        description = "86 BPM dusty boom-bap drums, warm detuned chord stabs & crackly vinyl turntable saturation.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 86f, "div1" to 6f, "div2" to 0f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.28f),
+                customData = mapOf(
+                    "r0" to "1000000100100000",
+                    "r1" to "0000100000001000",
+                    "r2" to "1010101010111010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.28f, "tone" to 0.38f, "snap" to 0.55f, "level" to 0.95f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to -2f, "decay" to 0.22f, "tone" to 0.45f, "snap" to 0.65f, "level" to 0.78f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to -1f, "decay" to 0.06f, "tone" to 0.52f, "snap" to 0.5f, "level" to 0.35f)),
+            mod("chd1", ModuleType.SEQ_CHORD, 1, 0, mapOf("length" to 4f, "octave" to 3f, "gateLen" to 0.9f), customData = mapOf("roots" to "2,7,0,5", "types" to "2,2,2,0")),
+            mod("saw1", ModuleType.SUPERSAW, 1, 1, mapOf("waves" to 5f, "detune" to 0.35f, "att" to 0.08f, "dec" to 0.9f, "sus" to 0.65f, "rel" to 1.4f, "gain" to 0.42f)),
+            mod("vcf1", ModuleType.VCF, 1, 2, mapOf("cutoff" to 920f, "res" to 0.14f, "drive" to 1.25f)),
+            mod("bit1", ModuleType.FX_BIT, 2, 0, mapOf("bits" to 10f, "downsample" to 2f, "mix" to 0.28f)),
+            mod("vin1", ModuleType.FX_VINYL, 2, 1, mapOf("crackle" to 0.42f, "hiss" to 0.22f, "wow" to 0.32f, "wear" to 0.45f)),
+            mod("mix1", ModuleType.MIX_4, 2, 2, mapOf("l1" to 0.9f, "l2" to 0.74f, "l3" to 0.4f, "l4" to 0.85f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("lf1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("lf2", "clk1", "clk2", "chd1", "clk", 4),
+            cab("lf3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("lf4", "dseq1", "t2", "snare1", "trig", 5),
+            cab("lf5", "dseq1", "t3", "hat1", "trig", 4),
+            cab("lf6", "chd1", "cv1", "saw1", "cv", 1),
+            cab("lf7", "chd1", "gate", "saw1", "gate", 2),
+            cab("lf8", "saw1", "outL", "vcf1", "in", 0),
+            cab("lf9", "kick1", "out", "mix1", "in1", 6),
+            cab("lf10", "snare1", "out", "mix1", "in2", 5),
+            cab("lf11", "hat1", "out", "mix1", "in3", 2),
+            cab("lf12", "vcf1", "lp", "mix1", "in4", 0),
+            cab("lf13", "mix1", "outL", "bit1", "inL", 0),
+            cab("lf14", "mix1", "outR", "bit1", "inR", 5),
+            cab("lf15", "bit1", "outL", "vin1", "inL", 0),
+            cab("lf16", "bit1", "outR", "vin1", "inR", 5),
+            cab("lf17", "vin1", "outL", "out1", "inL", 0),
+            cab("lf18", "vin1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 15. Drum & Bass / Jungle (174 BPM) — Fast break groove + gritty FM bass
+    private fun drumAndBass() = RackPatch(
+        id = "factory_dnb_jungle",
+        name = "Drum & Bass (174 BPM)",
+        description = "174 BPM fast two-step breakbeat with snappy kick/snare, crisp hats & distorted FM bassline.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 174f, "div1" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.18f),
+                customData = mapOf(
+                    "r0" to "1000000000100000",
+                    "r1" to "0000100000001000",
+                    "r2" to "1010101010101010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to 1f, "decay" to 0.16f, "tone" to 0.58f, "snap" to 0.9f, "level" to 1.0f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 2f, "decay" to 0.14f, "tone" to 0.72f, "snap" to 0.95f, "level" to 0.88f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 3f, "decay" to 0.045f, "tone" to 0.82f, "snap" to 0.85f, "level" to 0.42f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 1f, "slideTime" to 0.05f, "gateLen" to 0.85f),
+                customData = mapOf(
+                    "notes" to "0,0,0,0,0,0,3,3,5,5,5,5,2,2,0,0",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "1000100010001000",
+                    "accents" to "1000100010001000",
+                    "slides" to "0000001100000011",
+                    "vel" to "1.0,0.5,0.5,0.5,0.9,0.5,0.8,0.5,1.0,0.5,0.5,0.5,0.9,0.5,0.8,0.5"
+                )
+            ),
+            mod("fm1", ModuleType.FM_OP, 1, 1, mapOf("ratio" to 2.0f, "index" to 2.8f, "feedback" to 0.3f, "decay" to 0.48f, "modEnv" to 0.72f)),
+            mod("dst1", ModuleType.FX_DIST, 1, 2, mapOf("mode" to 1f, "drive" to 3.8f, "tone" to 2800f, "mix" to 0.55f)),
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.95f, "l2" to 0.85f, "l3" to 0.48f, "l4" to 0.78f)),
+            mod("out1", ModuleType.OUT, 2, 1, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("db1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("db2", "clk1", "clk1", "seq1", "clk", 4),
+            cab("db3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("db4", "dseq1", "t2", "snare1", "trig", 5),
+            cab("db5", "dseq1", "t3", "hat1", "trig", 4),
+            cab("db6", "seq1", "cv", "fm1", "pitch", 1),
+            cab("db7", "seq1", "gate", "fm1", "gate", 2),
+            cab("db8", "fm1", "out", "dst1", "inL", 0),
+            cab("db9", "fm1", "out", "dst1", "inR", 5),
+            cab("db10", "kick1", "out", "mix1", "in1", 6),
+            cab("db11", "snare1", "out", "mix1", "in2", 5),
+            cab("db12", "hat1", "out", "mix1", "in3", 2),
+            cab("db13", "dst1", "outL", "mix1", "in4", 0),
+            cab("db14", "mix1", "outL", "out1", "inL", 0),
+            cab("db15", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 16. Dubstep / Bass Music (140 BPM) — Half-time drums + LFO wobble bass
+    private fun dubstep() = RackPatch(
+        id = "factory_dubstep",
+        name = "Dubstep (140 BPM)",
+        description = "140 BPM heavy half-time drums with LFO-modulated resonant wobble bass & tube/fold distortion.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 140f, "div1" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.25f),
+                customData = mapOf(
+                    "r0" to "1000000000100000",
+                    "r1" to "0000000010000000",
+                    "r2" to "1000100010001010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.34f, "tone" to 0.42f, "snap" to 0.8f, "level" to 1.05f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 0f, "decay" to 0.28f, "tone" to 0.65f, "snap" to 0.95f, "level" to 0.92f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.06f, "tone" to 0.72f, "snap" to 0.7f, "level" to 0.38f)),
+            mod("vco1", ModuleType.VCO, 1, 0, mapOf("coarse" to -24f, "fmAmt" to 0.0f)),
+            mod("lfo1", ModuleType.LFO, 1, 1, mapOf("rate" to 4.6f, "depth" to 3.8f)),
+            mod("vcf1", ModuleType.VCF, 1, 2, mapOf("cutoff" to 320f, "res" to 0.58f, "cvAmt" to 0.85f, "drive" to 1.8f)),
+            mod("dst1", ModuleType.FX_DIST, 1, 3, mapOf("mode" to 2f, "drive" to 4.5f, "tone" to 3200f, "mix" to 0.62f)),
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.95f, "l2" to 0.88f, "l3" to 0.38f, "l4" to 0.72f)),
+            mod("out1", ModuleType.OUT, 2, 1, mapOf("gainDb" to -2.0f))
+        ),
+        cables = listOf(
+            cab("ds1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("ds2", "dseq1", "t1", "kick1", "trig", 2),
+            cab("ds3", "dseq1", "t2", "snare1", "trig", 5),
+            cab("ds4", "dseq1", "t3", "hat1", "trig", 4),
+            cab("ds5", "vco1", "saw", "vcf1", "in", 0),
+            cab("ds6", "lfo1", "sin", "vcf1", "cutCv", 3),
+            cab("ds7", "vcf1", "lp", "dst1", "inL", 0),
+            cab("ds8", "vcf1", "lp", "dst1", "inR", 5),
+            cab("ds9", "kick1", "out", "mix1", "in1", 6),
+            cab("ds10", "snare1", "out", "mix1", "in2", 5),
+            cab("ds11", "hat1", "out", "mix1", "in3", 2),
+            cab("ds12", "dst1", "outL", "mix1", "in4", 0),
+            cab("ds13", "mix1", "outL", "out1", "inL", 0),
+            cab("ds14", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 17. Deep House (122 BPM) — Four-on-the-floor groove + warm filtered chord stabs
+    private fun deepHouse() = RackPatch(
+        id = "factory_deep_house",
+        name = "Deep House (122 BPM)",
+        description = "122 BPM four-on-the-floor kick, offbeat hats & lush filtered Supersaw chords in stereo delay and reverb.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 122f, "div1" to 6f, "div2" to 2f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.22f),
+                customData = mapOf(
+                    "r0" to "1000100010001000",
+                    "r1" to "0010001000100010",
+                    "r2" to "0000100000001000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -2f, "decay" to 0.28f, "tone" to 0.4f, "snap" to 0.58f, "level" to 0.98f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.08f, "tone" to 0.68f, "snap" to 0.72f, "level" to 0.44f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 1f, "tune" to -1f, "decay" to 0.16f, "tone" to 0.52f, "snap" to 0.7f, "level" to 0.62f)),
+            mod("chd1", ModuleType.SEQ_CHORD, 1, 0, mapOf("length" to 4f, "octave" to 3f, "gateLen" to 0.55f), customData = mapOf("roots" to "0,5,7,3", "types" to "2,2,3,2")),
+            mod("saw1", ModuleType.SUPERSAW, 1, 1, mapOf("waves" to 7f, "detune" to 0.44f, "att" to 0.02f, "dec" to 0.48f, "sus" to 0.28f, "rel" to 0.65f, "gain" to 0.52f)),
+            mod("vcf1", ModuleType.VCF, 1, 2, mapOf("cutoff" to 620f, "res" to 0.22f, "drive" to 1.15f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 0, mapOf("timeL" to 246f, "timeR" to 369f, "feedback" to 0.45f, "mix" to 0.32f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 1, mapOf("decay" to 0.82f, "shimmer" to 0.18f, "mix" to 0.28f)),
+            mod("mix1", ModuleType.MIX_4, 2, 2, mapOf("l1" to 0.94f, "l2" to 0.52f, "l3" to 0.66f, "l4" to 0.84f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("dh1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("dh2", "clk1", "clk2", "chd1", "clk", 4),
+            cab("dh3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("dh4", "dseq1", "t2", "hat1", "trig", 4),
+            cab("dh5", "dseq1", "t3", "snare1", "trig", 5),
+            cab("dh6", "chd1", "cv1", "saw1", "cv", 1),
+            cab("dh7", "chd1", "gate", "saw1", "gate", 2),
+            cab("dh8", "saw1", "outL", "vcf1", "in", 0),
+            cab("dh9", "vcf1", "lp", "dly1", "inL", 0),
+            cab("dh10", "vcf1", "lp", "dly1", "inR", 5),
+            cab("dh11", "dly1", "outL", "rvb2", "inL", 0),
+            cab("dh12", "dly1", "outR", "rvb2", "inR", 5),
+            cab("dh13", "kick1", "out", "mix1", "in1", 6),
+            cab("dh14", "hat1", "out", "mix1", "in2", 2),
+            cab("dh15", "snare1", "out", "mix1", "in3", 5),
+            cab("dh16", "rvb2", "outL", "mix1", "in4", 0),
+            cab("dh17", "mix1", "outL", "out1", "inL", 0),
+            cab("dh18", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 18. Breakbeat / Electro (128 BPM) — Syncopated electro beat + phased FM stabs
+    private fun breakbeatElectro() = RackPatch(
+        id = "factory_breakbeat_electro",
+        name = "Breakbeat / Electro (128 BPM)",
+        description = "128 BPM syncopated electro drum pattern with dry phased FM synth stabs.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 128f, "div1" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.2f),
+                customData = mapOf(
+                    "r0" to "1001001000100000",
+                    "r1" to "0000100000001000",
+                    "r2" to "1010101010111010"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -1f, "decay" to 0.3f, "tone" to 0.52f, "snap" to 0.8f, "level" to 1.0f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to 1f, "decay" to 0.18f, "tone" to 0.7f, "snap" to 0.92f, "level" to 0.84f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to 2f, "decay" to 0.055f, "tone" to 0.78f, "snap" to 0.82f, "level" to 0.42f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 1, 0,
+                mapOf("octave" to 2f, "slideTime" to 0.02f, "gateLen" to 0.45f),
+                customData = mapOf(
+                    "notes" to "0,0,7,0,3,0,10,7,0,0,5,3,0,0,7,5",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "1010010110100101",
+                    "accents" to "1010000110100001",
+                    "slides" to "0000000000000000",
+                    "vel" to "0.95,0.6,0.85,0.6,0.7,0.8,0.6,0.9,0.95,0.6,0.85,0.6,0.7,0.8,0.6,0.9"
+                )
+            ),
+            mod("fm1", ModuleType.FM_OP, 1, 1, mapOf("ratio" to 2.5f, "index" to 2.6f, "feedback" to 0.25f, "decay" to 0.22f, "modEnv" to 0.8f)),
+            mod("phs1", ModuleType.FX_PHASE, 1, 2, mapOf("rate" to 0.72f, "depth" to 0.65f, "center" to 900f, "feedback" to 0.48f, "mix" to 0.5f)),
+            mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.94f, "l2" to 0.82f, "l3" to 0.45f, "l4" to 0.78f)),
+            mod("out1", ModuleType.OUT, 2, 1, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("be1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("be2", "clk1", "clk1", "seq1", "clk", 4),
+            cab("be3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("be4", "dseq1", "t2", "snare1", "trig", 5),
+            cab("be5", "dseq1", "t3", "hat1", "trig", 4),
+            cab("be6", "seq1", "cv", "fm1", "pitch", 1),
+            cab("be7", "seq1", "gate", "fm1", "gate", 2),
+            cab("be8", "fm1", "out", "phs1", "inL", 0),
+            cab("be9", "fm1", "out", "phs1", "inR", 5),
+            cab("be10", "kick1", "out", "mix1", "in1", 6),
+            cab("be11", "snare1", "out", "mix1", "in2", 5),
+            cab("be12", "hat1", "out", "mix1", "in3", 2),
+            cab("be13", "phs1", "outL", "mix1", "in4", 0),
+            cab("be14", "mix1", "outL", "out1", "inL", 0),
+            cab("be15", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 19. Downtempo / Trip-Hop (88 BPM) — Heavy slow drums + moody filtered bass & delay
+    private fun downtempoTripHop() = RackPatch(
+        id = "factory_downtempo_triphop",
+        name = "Downtempo / Trip-Hop (88 BPM)",
+        description = "88 BPM moody trip-hop beat, deep plucked echoes & warm filtered pad in cavernous delay and reverb.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 88f, "div1" to 6f)),
+            mod(
+                "dseq1", ModuleType.SEQ_DRUM, 0, 1,
+                mapOf("length" to 16f, "gateLen" to 0.3f),
+                customData = mapOf(
+                    "r0" to "1000000000100000",
+                    "r1" to "0000100000001000",
+                    "r2" to "1010100010101000"
+                )
+            ),
+            mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -3f, "decay" to 0.36f, "tone" to 0.35f, "snap" to 0.6f, "level" to 1.0f)),
+            mod("snare1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 1f, "tune" to -2f, "decay" to 0.28f, "tone" to 0.48f, "snap" to 0.72f, "level" to 0.8f)),
+            mod("hat1", ModuleType.DRUM_VOICE, 0, 4, mapOf("model" to 3f, "tune" to -1f, "decay" to 0.08f, "tone" to 0.56f, "snap" to 0.55f, "level" to 0.34f)),
+            mod("roll1", ModuleType.SEQ_ROLL, 1, 0, customData = mapOf("steps" to "0,-1,-1,3,-1,7,-1,-1,5,-1,-1,3,-1,0,-1,-1")),
+            mod("plk1", ModuleType.PLUCK, 1, 1, mapOf("engine" to 0f, "structure" to 0.38f, "brightness" to 0.58f, "damping" to 0.68f, "gain" to 0.95f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 0, mapOf("timeL" to 341f, "timeR" to 511f, "feedback" to 0.58f, "mix" to 0.44f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 1, mapOf("decay" to 0.92f, "shimmer" to 0.25f, "mix" to 0.42f)),
+            mod("mix1", ModuleType.MIX_4, 2, 2, mapOf("l1" to 0.92f, "l2" to 0.76f, "l3" to 0.38f, "l4" to 0.86f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.5f))
+        ),
+        cables = listOf(
+            cab("dt1", "clk1", "clk1", "dseq1", "clk", 4),
+            cab("dt2", "clk1", "clk1", "roll1", "clk", 4),
+            cab("dt3", "dseq1", "t1", "kick1", "trig", 2),
+            cab("dt4", "dseq1", "t2", "snare1", "trig", 5),
+            cab("dt5", "dseq1", "t3", "hat1", "trig", 4),
+            cab("dt6", "roll1", "cv", "plk1", "pitch", 1),
+            cab("dt7", "roll1", "gate", "plk1", "strum", 2),
+            cab("dt8", "plk1", "outL", "dly1", "inL", 0),
+            cab("dt9", "plk1", "outR", "dly1", "inR", 5),
+            cab("dt10", "dly1", "outL", "rvb2", "inL", 0),
+            cab("dt11", "dly1", "outR", "rvb2", "inR", 5),
+            cab("dt12", "kick1", "out", "mix1", "in1", 6),
+            cab("dt13", "snare1", "out", "mix1", "in2", 5),
+            cab("dt14", "hat1", "out", "mix1", "in3", 2),
+            cab("dt15", "rvb2", "outL", "mix1", "in4", 0),
+            cab("dt16", "mix1", "outL", "out1", "inL", 0),
+            cab("dt17", "mix1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 20. Chiptune / 8-Bit (142 BPM) — Fast arpeggios + bitcrushed square/pulse tone
+    private fun chiptune() = RackPatch(
+        id = "factory_chiptune",
+        name = "Chiptune / 8-Bit (142 BPM)",
+        description = "142 BPM fast retro arcade arpeggio run through heavy bitcrushing & sample-rate decimation.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 142f, "div1" to 6f)),
+            mod(
+                "seq1", ModuleType.SEQ_TECH, 0, 1,
+                mapOf("octave" to 4f, "slideTime" to 0.0f, "gateLen" to 0.55f),
+                customData = mapOf(
+                    "notes" to "0,4,7,12,7,4,0,4,5,9,12,17,12,9,5,9",
+                    "oct" to "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                    "gates" to "1111111111111111",
+                    "accents" to "1000100010001000",
+                    "slides" to "0000000000000000",
+                    "vel" to "0.9,0.75,0.8,0.95,0.8,0.75,0.85,0.75,0.9,0.75,0.8,0.95,0.8,0.75,0.85,0.75"
+                )
+            ),
+            mod("vco1", ModuleType.VCO, 0, 2, mapOf("coarse" to 0f, "fmAmt" to 0.0f)),
+            mod("env1", ModuleType.ENV, 1, 0, mapOf("att" to 0.002f, "dec" to 0.12f, "sus" to 0.25f, "rel" to 0.04f)),
+            mod("vca1", ModuleType.VCA, 1, 1, mapOf("lvl1" to 0.72f, "curve" to 0.1f)),
+            mod("bit1", ModuleType.FX_BIT, 1, 2, mapOf("bits" to 4f, "downsample" to 8f, "mix" to 0.72f)),
+            mod("dly1", ModuleType.FX_DLY1, 2, 0, mapOf("timeL" to 105f, "timeR" to 211f, "feedback" to 0.28f, "mix" to 0.22f)),
+            mod("out1", ModuleType.OUT, 2, 1, mapOf("gainDb" to -2.0f))
+        ),
+        cables = listOf(
+            cab("ct1", "clk1", "clk1", "seq1", "clk", 4),
+            cab("ct2", "seq1", "cv", "vco1", "pitch", 1),
+            cab("ct3", "seq1", "gate", "env1", "gate", 2),
+            cab("ct4", "vco1", "pls", "vca1", "in1", 0),
+            cab("ct5", "env1", "env", "vca1", "cv1", 3),
+            cab("ct6", "vca1", "mix", "bit1", "inL", 0),
+            cab("ct7", "vca1", "mix", "bit1", "inR", 5),
+            cab("ct8", "bit1", "outL", "dly1", "inL", 0),
+            cab("ct9", "bit1", "outR", "dly1", "inR", 5),
+            cab("ct10", "dly1", "outL", "out1", "inL", 0),
+            cab("ct11", "dly1", "outR", "out1", "inR", 5)
+        )
+    )
+
+    // 21. Drone / Dark Ambient (64 BPM) — Slow evolving FM texture + granular cloud & vast reverb
+    private fun darkAmbientDrone() = RackPatch(
+        id = "factory_dark_ambient_drone",
+        name = "Dark Ambient Drone (64 BPM)",
+        description = "64 BPM deep evolving FM drone washed through stereo phasing, granular clouds & massive shimmer reverb.",
+        rowCount = 3,
+        modules = listOf(
+            mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 64f, "div1" to 0f)),
+            mod("lfo1", ModuleType.LFO, 0, 1, mapOf("rate" to 0.06f, "depth" to 0.18f)),
+            mod("vco1", ModuleType.VCO, 0, 2, mapOf("coarse" to -24f, "fmAmt" to 0.12f)),
+            mod("phs1", ModuleType.FX_PHASE, 1, 0, mapOf("rate" to 0.08f, "depth" to 0.85f, "center" to 380f, "feedback" to 0.62f, "mix" to 0.68f)),
+            mod("grn1", ModuleType.FX_GRAIN, 1, 1, mapOf("size" to 0.34f, "density" to 0.82f, "pitch" to -12f)),
+            mod("rvb2", ModuleType.FX_RVB2, 2, 0, mapOf("decay" to 0.96f, "shimmer" to 0.35f, "mix" to 0.72f)),
+            mod("out1", ModuleType.OUT, 2, 1, mapOf("gainDb" to -2.5f))
+        ),
+        cables = listOf(
+            cab("da1", "lfo1", "sin", "vco1", "pitch", 3),
+            cab("da2", "vco1", "saw", "phs1", "inL", 0),
+            cab("da3", "vco1", "sin", "phs1", "inR", 5),
+            cab("da4", "phs1", "outL", "grn1", "inL", 0),
+            cab("da5", "phs1", "outR", "grn1", "inR", 5),
+            cab("da6", "grn1", "outL", "rvb2", "inL", 0),
+            cab("da7", "grn1", "outR", "rvb2", "inR", 5),
+            cab("da8", "rvb2", "outL", "out1", "inL", 0),
+            cab("da9", "rvb2", "outR", "out1", "inR", 5)
         )
     )
 }
