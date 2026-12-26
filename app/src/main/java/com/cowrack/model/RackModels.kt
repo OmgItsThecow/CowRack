@@ -72,6 +72,26 @@ data class SubRackTemplate(
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
+/** Performance View groups, in display order. */
+object PerformanceGroups {
+    val ALL = listOf("Tone", "Rhythm", "Motion", "Space")
+}
+
+/**
+ * One macro control shown in Performance View. Bound two-way to the real
+ * module parameter; [min]/[max] trim the playable "sweet spot" (null = full range).
+ */
+@Serializable
+data class PerformanceControl(
+    val moduleId: String,
+    val paramId: String,
+    val label: String,
+    val controlType: String = "knob", // "knob" | "slider"
+    val group: String = "Tone",       // Tone | Rhythm | Motion | Space
+    val min: Float? = null,
+    val max: Float? = null
+)
+
 @Serializable
 data class RackPatch(
     val id: String,
@@ -83,6 +103,7 @@ data class RackPatch(
     val cables: List<PatchCable>,
     val ccBindings: List<MidiCcBinding> = emptyList(),
     val snapshots: List<RackSnapshot> = emptyList(),
+    val performanceMapping: List<PerformanceControl> = emptyList(),
     val updatedAtMs: Long = System.currentTimeMillis()
 )
 

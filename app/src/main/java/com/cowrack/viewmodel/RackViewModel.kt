@@ -28,6 +28,8 @@ import com.cowrack.model.ParamSpec
 import com.cowrack.model.PatchCable
 import com.cowrack.model.PortDirection
 import com.cowrack.model.RackPatch
+import com.cowrack.model.PerformanceControl
+import com.cowrack.data.PerformanceMappings
 import com.cowrack.model.RackSnapshot
 import com.cowrack.model.SignalKind
 import com.cowrack.model.SubRackTemplate
@@ -85,7 +87,9 @@ data class RackUiState(
     val updateAvailable: ReleaseUpdateInfo? = null,
     val updateDownloadProgress: Float? = null,
     val updateStatusMessage: String? = null,
-    val autoCheckUpdates: Boolean = true
+    val autoCheckUpdates: Boolean = true,
+    val performanceView: Boolean = false,
+    val performanceEditMode: Boolean = false
 )
 
 class RackViewModel(app: Application) : AndroidViewModel(app) {
@@ -300,8 +304,12 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Param values the active preset was loaded with (target of "Reset to Preset"). */
+    private var presetBaseline: RackPatch? = null
+
     private fun applyPatch(newPatch: RackPatch, pushUndo: Boolean = true) {
         val cur = _uiState.value.patch
+        if (presetBaseline?.id != newPatch.id) presetBaseline = newPatch
         if (pushUndo && cur != newPatch) {
             if (undoStack.size >= 20) undoStack.removeFirst()
             undoStack.addLast(cur)
@@ -704,6 +712,60 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         applyPatch(cur.copy(ccBindings = added), pushUndo = false)
     }
 
+    // ===================== Performance View =====================
+
+    fun setPerformanceView(on: Boolean) {
+        _uiState.update { it.copy(performanceView = on, performanceEditMode = if (on) it.performanceEditMode else false) }
+    }
+
+    fun setPerformanceEditMode(on: Boolean) {
+        if (on) commitPerformanceMapping(PerformanceMappings.effective(_uiState.value.patch))
+        _uiState.update { it.copy(performanceEditMode = on) }
+    }
+
+    /** Stores [mapping] on the active patch only (factory presets in code are never touched). */
+    fun commitPerformanceMapping(mapping: List<PerformanceControl>) {
+        val newPatch = _uiState.value.patch.copy(performanceMapping = mapping)
+        _uiState.update { it.copy(patch = newPatch) }
+        scheduleSaveActivePatch(newPatch, immediate = true)
+    }
+
+    private fun pushUndoSnapshot() {
+        if (undoStack.size >= 20) undoStack.removeFirst()
+        undoStack.addLast(_uiState.value.patch)
+        redoStack.clear()
+        _uiState.update { it.copy(canUndo = true, canRedo = false) }
+    }
+
+    fun resetPerformanceToPreset() {
+        val cur = _uiState.value.patch
+        val base = FactoryPatches.ALL.firstOrNull { it.id == cur.id } ?: presetBaseline?.takeIf { it.id == cur.id } ?: cur
+        val mapping = PerformanceMappings.effective(cur)
+        pushUndoSnapshot()
+        mapping.forEach { c ->
+            val v = base.modules.firstOrNull { it.id == c.moduleId }?.params?.get(c.paramId) ?: return@forEach
+            setModuleParam(c.moduleId, c.paramId, v)
+        }
+        _uiState.update { it.copy(statusMessage = "Performance controls reset to preset") }
+    }
+
+    /** Subtle random drift (about +/-8% of each control's range), kept inside its safe min/max. */
+    fun mutatePerformance(amount: Float = 0.08f) {
+        val cur = _uiState.value.patch
+        pushUndoSnapshot()
+        PerformanceMappings.effective(cur).forEach { c ->
+            val m = cur.modules.firstOrNull { it.id == c.moduleId } ?: return@forEach
+            val spec = m.type.paramById(c.paramId) ?: return@forEach
+            if (spec.steppedLabels.isNotEmpty()) return@forEach
+            val lo = (c.min ?: spec.min).coerceIn(spec.min, spec.max)
+            val hi = (c.max ?: spec.max).coerceIn(lo, spec.max)
+            val v = m.params[c.paramId] ?: spec.defaultValue
+            val delta = (kotlin.random.Random.nextFloat() * 2f - 1f) * amount * (hi - lo)
+            setModuleParam(c.moduleId, c.paramId, (v + delta).coerceIn(lo, hi))
+        }
+        _uiState.update { it.copy(statusMessage = "Mutated") }
+    }
+
     fun loadFactoryPatch(patch: RackPatch) {
         applyPatch(patch.copy(updatedAtMs = System.currentTimeMillis()), pushUndo = true)
         _uiState.update { it.copy(selectedModuleId = null, statusMessage = "Loaded \"${patch.name}\"") }
@@ -713,7 +775,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = name.trim().ifEmpty { "My CowRack Patch" }
         val newId = "user_${trimmed.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_${System.currentTimeMillis() % 10000}"
         val saved = repo.saveUserPatch(
-            _uiState.value.patch.copy(id = newId, name = trimmed, description = description.trim(), author = "User")
+            _uiState.value.patch.let { it.copy(performanceMapping = PerformanceMappings.effective(it)) }.copy(id = newId, name = trimmed, description = description.trim(), author = "User")
         )
         applyPatch(saved, pushUndo = false)
         _uiState.update {

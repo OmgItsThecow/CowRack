@@ -70,6 +70,7 @@ import com.cowrack.ui.components.ModuleBrowserDialog
 import com.cowrack.ui.components.ModuleFocusSheet
 import com.cowrack.ui.components.PatchLibraryDialog
 import com.cowrack.ui.components.PerformanceMorphBar
+import com.cowrack.ui.components.PerformanceView
 import com.cowrack.ui.components.QuickPerformanceDock
 import com.cowrack.ui.components.RackCanvasView
 import com.cowrack.ui.components.TopStudioBar
@@ -416,6 +417,25 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                 }
             }
 
+            // View switch: audio engine and patch state are shared, nothing is reset.
+            Row(
+                modifier = Modifier.fillMaxWidth().background(CowRackColors.BgRail).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("RACK VIEW" to false, "PERFORMANCE VIEW" to true).forEach { (label, perf) ->
+                    val active = state.performanceView == perf
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) CowRackColors.Turquoise else CowRackColors.BgCard)
+                            .clickable { vm.setPerformanceView(perf) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(label, color = if (active) Color.Black else CowRackColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 RackCanvasView(
                     patch = state.patch,
@@ -482,6 +502,18 @@ fun CowRackApp(vm: RackViewModel = viewModel()) {
                     },
                     onViewportLayoutChanged = vm::updateLayoutViewport
                 )
+                if (state.performanceView) {
+                    PerformanceView(
+                        patch = state.patch,
+                        editMode = state.performanceEditMode,
+                        onSetParam = { m, p, v -> vm.setModuleParam(m, p, v) },
+                        onReset = vm::resetPerformanceToPreset,
+                        onMutate = { vm.mutatePerformance() },
+                        onToggleEdit = vm::setPerformanceEditMode,
+                        onMappingChange = vm::commitPerformanceMapping,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             if (state.showQuickDock) {
