@@ -19,6 +19,7 @@ val syncShared by tasks.registering(Sync::class) {
         include(
             "ui/components/EuroControls.kt",
             "ui/components/ModuleFaceplates.kt",
+            "ui/components/OverviewGlyphs.kt",
             "ui/components/RackCanvasView.kt"
         )
         exclude("dsp/ModularAudioEngine.kt", "data/PatchRepository.kt")
