@@ -45,7 +45,7 @@ jobs:
             --no-daemon
 
       - name: Upload CowRack Modular Synth APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: CowRack-Modular-Synth-release-apk
           path: app/build/outputs/apk/release/app-release.apk
