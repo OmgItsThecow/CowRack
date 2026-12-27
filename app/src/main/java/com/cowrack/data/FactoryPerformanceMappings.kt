@@ -21,7 +21,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .08 .95
             vcf1.res Squeal k T 0 .8
             vcf1.drive Grit k T 0 .75
-            vco1.fmAmt FM k T 0 .6
+            vcf1.cvAmt Env_Amt k T .2 .95
             env1.dec Pluck s R .05 .8
             kick1.decay Punch s R .1 .8
             hat1.decay Sizzle s R .05 .7
@@ -48,7 +48,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .08 .95
             vcf1.res Squeal k T 0 .85
             vcf1.drive Grit k T 0 .8
-            vco1.fmAmt FM k T 0 .6
+            vcf1.cvAmt Env_Amt k T .2 .95
             seq1.slideTime Slide s R .05 .9
             env1.dec Pluck s R .05 .8
             kick1.decay Punch s R .1 .8
@@ -61,7 +61,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .08 .95
             vcf1.res Squeal k T 0 .8
             vcf1.drive Grit k T 0 .75
-            vco1.fmAmt FM k T 0 .6
+            vcf1.cvAmt Env_Amt k T .2 .95
             vco1.pw Pulse s T .15 .85
             env1.dec Pluck s R .05 .8
             env1.att Click s R 0 .4
@@ -100,7 +100,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .05 .9
             vcf1.res Scream k T 0 .8
             vcf1.drive Crush k T .1 .9
-            vco1.fmAmt FM k T 0 .7
+            vcf1.cvAmt Env_Amt k T .15 .95
             kick1.decay Boom s R .1 .85
             kick1.snap Hit k R 0 1
             clap1.decay Crack s R .05 .8
@@ -236,7 +236,7 @@ object FactoryPerformanceMappings {
             fm1.index Bite k T 0 .8
             fm1.feedback Fizz k T 0 .7
             fm1.ratio Ratio k T .1 .9
-            seq1.slideTime Slide s R 0 .7
+            seq1.gateLen Gate s R .15 .95
             kick1.decay Thump s R .1 .8
             snare1.snap Snap k R .1 .9
             hat1.decay Tick s R .03 .7
@@ -288,7 +288,7 @@ object FactoryPerformanceMappings {
             dly1.mix Echo_Mix s S 0 .55
         """,
         "factory_uk_drill" to """
-            vco1.fmAmt Slide_FM k T 0 .6
+            plk1.damping Sustain s R .05 .95
             dst1.drive Grit k T .05 .85
             plk1.brightness Dark_Bright k T .05 .8
             kick1.decay 808_Boom s R .15 .95
@@ -314,7 +314,7 @@ object FactoryPerformanceMappings {
             rvb2.mix Wash s S 0 .85
         """,
         "factory_dark_ambient_drone" to """
-            vco1.fmAmt Growl k T 0 .6
+            vco1.pw Pulse s T .15 .85
             vco1.drift Drift k M 0 .8
             pad1.morph Morph s T 0 1
             pad1.spread Wide s T 0 1
@@ -330,7 +330,7 @@ object FactoryPerformanceMappings {
         "factory_berlin_school" to """
             vcf1.cutoff Open k T .05 .95
             vcf1.res Resonance k T 0 .8
-            vco1.pwmAmt Pulse_Mod k T 0 .8
+            vcf1.cvAmt Env_Amt k T .15 .95
             pad1.morph Morph s T 0 1
             env1.dec Pluck s R .05 .85
             seq1.gateLen Gate s R .1 .95
@@ -387,7 +387,7 @@ object FactoryPerformanceMappings {
             fm1.decay Ring s R .05 .9
             plk1.damping Sustain s R .05 .95
             chc1.p1 Chance_A s R 0 1
-            chc1.p2 Chance_B s R 0 1
+            fm1.ratio Ratio k T .1 .9
             maths1.rise1 Rise k M .02 .9
             maths1.fall1 Fall k M .02 .9
             lfo1.rate Drift k M 0 .8
@@ -418,7 +418,7 @@ object FactoryPerformanceMappings {
             env1.dec Pluck s R .05 .8
             kick1.decay Punch s R .1 .75
             snare1.decay Gated_Snare s R .05 .85
-            seq1.slideTime Glide s R 0 .5
+            vcf1.cvAmt Env_Amt k T .15 .95
             dly1.feedback Echoes k S 0 .75
             dly1.mix Echo_Mix s S 0 .6
             rvb2.shimmer Shimmer k S 0 .85
@@ -440,13 +440,13 @@ object FactoryPerformanceMappings {
         """,
         "factory_chiptune" to """
             vco1.pw Pulse_Width s T .1 .9
-            vco1.pwmAmt PWM k T 0 .8
+            vcf1.cvAmt Env_Amt k T .1 .95
             bit1.bits Bit_Crush k T .3 1
             bit1.downsample Rate_Crush k T 0 .7
             vcf1.cutoff Open k T .1 1
             env1.dec Blip s R .03 .7
             seq1.gateLen Gate s R .1 .95
-            seq1.slideTime Portamento s R 0 .5
+            vco1.drift Vibrato k M 0 .5
             clk1.bpm Tempo k R .3 .75
             kick1.decay Thump s R .1 .6
             dly1.feedback Echoes k S 0 .7
