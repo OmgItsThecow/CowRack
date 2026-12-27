@@ -116,6 +116,26 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                         )
                     }
                     item {
+                        GuideCard(
+                            title = "Abbreviation Glossary",
+                            body = "• ATT / DEC / SUS / REL: Attack, Decay, Sustain, Release (how a sound fades in and out).\n" +
+                                "• ADSR: 4-stage envelope combining Attack, Decay, Sustain, and Release.\n" +
+                                "• AUX / SND / RET: Auxiliary, Send, Return (routing audio to/from shared effects).\n" +
+                                "• BLE: Bluetooth Low Energy (wireless MIDI controllers).\n" +
+                                "• BPM: Beats Per Minute (tempo).\n" +
+                                "• CC: Control Change (MIDI message used to automate knobs).\n" +
+                                "• CV: Control Voltage (a signal that modulates pitch, volume, or other knobs).\n" +
+                                "• DSP: Digital Signal Processing (the audio engine).\n" +
+                                "• EQ: Equalizer (boosts or cuts bass, mid, and treble frequencies).\n" +
+                                "• FX: Audio Effects (delay, reverb, distortion, etc.).\n" +
+                                "• LFO: Low-Frequency Oscillator (slow repeating wave used for wobble/modulation).\n" +
+                                "• MIDI: Musical Instrument Digital Interface (notes & controls from keyboards/pads).\n" +
+                                "• S&H: Sample & Hold (grabs random/stepped values on each clock pulse).\n" +
+                                "• VCA / VCF / VCO: Voltage-Controlled Amplifier (volume), Filter (tone), Oscillator (sound source).\n" +
+                                "• WAV: Uncompressed audio file format."
+                        )
+                    }
+                    item {
                         HorizontalDivider(color = CowRackColors.BorderHairline)
                         Text("MODULE REFERENCE (${ModuleType.entries.size} MODULES)", color = CowRackColors.Amber, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     }
