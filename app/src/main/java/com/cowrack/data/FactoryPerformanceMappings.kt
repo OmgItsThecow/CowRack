@@ -35,7 +35,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .08 .95
             vcf1.res Squeal k T 0 .8
             vcf1.drive Grit k T 0 .75
-            vco1.pw Pulse s T .15 .85
+            vcf1.cvAmt Env_Amt k T .2 .95
             env1.dec Bounce s R .05 .8
             env1.att Click s R 0 .4
             hat1.decay Sizzle s R .05 .7
@@ -62,7 +62,7 @@ object FactoryPerformanceMappings {
             vcf1.res Squeal k T 0 .8
             vcf1.drive Grit k T 0 .75
             vcf1.cvAmt Env_Amt k T .2 .95
-            vco1.pw Pulse s T .15 .85
+            env2.dec Amp_Decay s R .05 .85
             env1.dec Pluck s R .05 .8
             env1.att Click s R 0 .4
             seq1.slideTime Slide s R 0 .8
@@ -87,7 +87,7 @@ object FactoryPerformanceMappings {
             vcf1.cutoff Open k T .05 .95
             vcf1.res Squelch k T .1 .88
             vcf1.drive Grit k T 0 .85
-            vco1.pw Pulse s T .15 .85
+            vcf1.cvAmt Env_Mod k T .15 .95
             env1.dec Accent s R .03 .75
             seq1.slideTime Slide s R 0 .9
             seq1.gateLen Gate s R .15 .95
@@ -314,7 +314,7 @@ object FactoryPerformanceMappings {
             rvb2.mix Wash s S 0 .85
         """,
         "factory_dark_ambient_drone" to """
-            vco1.pw Pulse s T .15 .85
+            phs1.depth Swirl_Depth s M 0 .9
             vco1.drift Drift k M 0 .8
             pad1.morph Morph s T 0 1
             pad1.spread Wide s T 0 1
@@ -322,7 +322,7 @@ object FactoryPerformanceMappings {
             lfo1.depth Mod_Depth s M 0 .9
             phs1.rate Swirl k M 0 .7
             grn1.density Grains k M .05 .9
-            grn1.freeze Freeze s S 0 1
+            grn1.size Grain_Size s S .05 .95
             grn1.mix Cloud s S 0 .85
             rvb2.decay Abyss s S .2 .95
             rvb2.mix Wash s S 0 .85
@@ -378,7 +378,7 @@ object FactoryPerformanceMappings {
             rnd1.density Chaos k R .1 1
             perc1.decay Perc_Decay s R .03 .8
             grn1.density Grains k M .05 .95
-            grn1.freeze Freeze s S 0 1
+            grn1.size Grain_Size s S .05 .95
             grn1.mix Cloud s S 0 .85
         """,
         "factory_generative_krell" to """
@@ -405,7 +405,7 @@ object FactoryPerformanceMappings {
             lfo1.rate Wander k M 0 .9
             tape1.speed Tape_Speed k M .15 .85
             grn1.density Grains k M .05 .95
-            grn1.freeze Freeze s S 0 1
+            grn1.size Grain_Size s S .05 .95
             rvb1.size Room s S .1 .95
             rvb1.mix Space s S 0 .8
         """,
@@ -440,7 +440,7 @@ object FactoryPerformanceMappings {
         """,
         "factory_chiptune" to """
             vco1.pw Pulse_Width s T .1 .9
-            vcf1.cvAmt Env_Amt k T .1 .95
+            vcf1.res Resonance k T 0 .8
             bit1.bits Bit_Crush k T .3 1
             bit1.downsample Rate_Crush k T 0 .7
             vcf1.cutoff Open k T .1 1
