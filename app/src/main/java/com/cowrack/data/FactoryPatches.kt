@@ -78,7 +78,7 @@ object FactoryPatches {
         id = "factory_psytrance",
         name = "Psytrance (138 BPM)",
         description = "138 BPM tight G-minor psy kick + in-tune K-B-B-B rolling 16th saw bassline with snappy filter envelope, crisp 8th hats & stereo delay.",
-        rowCount = 3,
+        rowCount = 4,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 138f, "div1" to 6f, "div2" to 3f, "div3" to 4f)),
             mod(
@@ -113,11 +113,11 @@ object FactoryPatches {
             mod("dmix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 1.0f, "l2" to 0.72f, "l3" to 0.85f)),
             mod("mix1", ModuleType.MIX_4, 2, 1, mapOf("l1" to 0.88f, "p1" to -1f, "l2" to 0.88f, "p2" to 1f, "l3" to 0.95f, "l4" to 0.95f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 2, mapOf("timeL" to 163f, "timeR" to 326f, "feedback" to 0.34f, "mix" to 0.14f)),
-            mod("euc1", ModuleType.EUCLID, 2, 3, mapOf("s1" to 16f, "f1" to 5f, "r1" to 2f)),
-            mod("pluck1", ModuleType.PLUCK, 2, 4, mapOf("engine" to 1f, "structure" to 0.42f, "brightness" to 0.72f)),
-            mod("ch1", ModuleType.CHANCE, 2, 5, mapOf("p1" to 0.32f)),
-            mod("fm1", ModuleType.FM_OP, 2, 6, mapOf("ratio" to 2.0f, "index" to 1.4f, "feedback" to 0.12f, "decay" to 0.09f)),
-            mod("out1", ModuleType.OUT, 2, 7, mapOf("gainDb" to -1.0f))
+            mod("euc1", ModuleType.EUCLID, 3, 0, mapOf("s1" to 16f, "f1" to 5f, "r1" to 2f)),
+            mod("pluck1", ModuleType.PLUCK, 3, 1, mapOf("engine" to 1f, "structure" to 0.42f, "brightness" to 0.72f)),
+            mod("ch1", ModuleType.CHANCE, 3, 2, mapOf("p1" to 0.32f)),
+            mod("fm1", ModuleType.FM_OP, 3, 3, mapOf("ratio" to 2.0f, "index" to 1.4f, "feedback" to 0.12f, "decay" to 0.09f)),
+            mod("out1", ModuleType.OUT, 2, 3, mapOf("gainDb" to -1.0f))
         ),
         cables = listOf(
             cab("p1", "clk1", "clk1", "seq1", "clk", 4),
@@ -498,8 +498,8 @@ object FactoryPatches {
             ),
             mod("kick1", ModuleType.DRUM_VOICE, 0, 2, mapOf("model" to 0f, "tune" to -3f, "decay" to 0.20f, "snap" to 0.76f, "level" to 1.02f)),
             mod("hat1", ModuleType.DRUM_VOICE, 0, 3, mapOf("model" to 3f, "tune" to 1f, "decay" to 0.05f, "tone" to 0.70f, "snap" to 0.80f, "level" to 0.40f)),
-            mod("euc1", ModuleType.EUCLID, 0, 4, mapOf("s1" to 16f, "f1" to 7f, "r1" to 1f)),
-            mod("pluck1", ModuleType.PLUCK, 0, 5, mapOf("engine" to 1f, "structure" to 0.48f, "brightness" to 0.65f)),
+            mod("euc1", ModuleType.EUCLID, 2, 3, mapOf("s1" to 16f, "f1" to 7f, "r1" to 1f)),
+            mod("pluck1", ModuleType.PLUCK, 2, 4, mapOf("engine" to 1f, "structure" to 0.48f, "brightness" to 0.65f)),
             mod("rand1", ModuleType.SEQ_RAND, 1, 0, mapOf("lock" to 0.74f, "range" to 1.6f, "density" to 0.72f)),
             mod("quant1", ModuleType.QUANT, 1, 1, mapOf("scale" to 8f, "octave" to 0f)),
             mod("ch1", ModuleType.CHANCE, 1, 2, mapOf("p1" to 0.55f)),
@@ -569,8 +569,8 @@ object FactoryPatches {
             mod("vco1", ModuleType.VCO, 1, 1, mapOf("coarse" to -5f, "fmAmt" to 0.0f)),
             mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.004f, "dec" to 0.095f, "sus" to 0.08f, "rel" to 0.045f)),
             mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 260f, "res" to 0.24f, "cvAmt" to 0.76f, "drive" to 1.4f)),
-            mod("arp1", ModuleType.SEQ_STEP, 1, 4, mapOf("length" to 8f, "dir" to 2f, "gateLen" to 0.45f)),
-            mod("lead1", ModuleType.SUPERSAW, 1, 5, mapOf("waves" to 7f, "detune" to 0.48f)),
+            mod("arp1", ModuleType.SEQ_STEP, 2, 3, mapOf("length" to 8f, "dir" to 2f, "gateLen" to 0.45f)),
+            mod("lead1", ModuleType.SUPERSAW, 2, 4, mapOf("waves" to 7f, "detune" to 0.48f)),
             mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.82f, "p1" to -1f, "l2" to 0.82f, "p2" to 1f, "l3" to 0.96f, "l4" to 0.85f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 1, mapOf("timeL" to 161f, "timeR" to 321f, "feedback" to 0.46f, "mix" to 0.34f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.5f))
@@ -633,7 +633,7 @@ object FactoryPatches {
             mod("env1", ModuleType.ENV, 1, 2, mapOf("att" to 0.008f, "dec" to 0.14f, "sus" to 0.12f, "rel" to 0.08f)),
             mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 220f, "res" to 0.18f, "cvAmt" to 0.68f, "drive" to 1.15f)),
             mod("pad1", ModuleType.PAD, 1, 4, mapOf("preset" to 2f)),
-            mod("lfo1", ModuleType.LFO, 1, 5, mapOf("rate" to 0.28f, "depth" to 1.4f)),
+            mod("lfo1", ModuleType.LFO, 2, 3, mapOf("rate" to 0.28f, "depth" to 1.4f)),
             mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.85f, "p1" to -1f, "l2" to 0.85f, "p2" to 1f, "l3" to 0.96f, "l4" to 0.88f)),
             mod("dly1", ModuleType.FX_DLY1, 2, 1, mapOf("timeL" to 227f, "timeR" to 341f, "feedback" to 0.48f, "mix" to 0.36f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -1.0f))
@@ -1549,7 +1549,7 @@ object FactoryPatches {
         id = "factory_dubstep",
         name = "Dubstep (140 BPM)",
         description = "140 BPM heavy half-time drums with sequenced wavetable-fold wobble bass whose LFO rate shifts rhythmically via SEQ:TWEAK.",
-        rowCount = 3,
+        rowCount = 4,
         modules = listOf(
             mod("clk1", ModuleType.CLOCK, 0, 0, mapOf("bpm" to 140f, "div1" to 6f, "div2" to 3f)),
             mod(
@@ -1588,8 +1588,8 @@ object FactoryPatches {
             mod("dst1", ModuleType.FX_DIST, 2, 2, mapOf("mode" to 2f, "drive" to 4.2f, "tone" to 3400f, "mix" to 0.58f)),
             mod("phs1", ModuleType.FX_PHASE, 2, 3, mapOf("rate" to 0.65f, "depth" to 0.62f, "center" to 920f, "feedback" to 0.42f, "mix" to 0.44f)),
             mod("mix1", ModuleType.MIX_HEX, 2, 4, mapOf("l1" to 0.96f, "l2" to 0.88f, "l3" to 0.40f, "l5" to 0.82f, "p5" to -0.85f, "l6" to 0.82f, "p6" to 0.85f)),
-            mod("lim1", ModuleType.LIM, 2, 5, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
-            mod("out1", ModuleType.OUT, 2, 6, mapOf("gainDb" to -2.0f))
+            mod("lim1", ModuleType.LIM, 3, 0, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("out1", ModuleType.OUT, 3, 1, mapOf("gainDb" to -2.0f))
         ),
         cables = listOf(
             cab("ds1", "clk1", "clk1", "dseq1", "clk", 4),
