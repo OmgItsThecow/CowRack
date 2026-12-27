@@ -72,10 +72,10 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                             body = "• RUN / PAUSED: start or stop the audio engine. SYNC: re-sync all clocks & sequencers.\n" +
                                 "• + MODULE: add a module. PATCHES: factory/user patch library.\n" +
                                 "• SCENES: snapshot/morph performance bar. GROUP: multi-select modules to move/duplicate/delete together.\n" +
-                                "• LINK: CowLink LAN & inter-app sync. BLE MIDI: Bluetooth/USB MIDI controllers.\n" +
+                                "• LINK: CowLink local network & inter-app sync. Bluetooth MIDI: Bluetooth/USB MIDI controllers.\n" +
                                 "• KEYS: quick keyboard performance dock. Curved arrows: undo / redo.\n" +
                                 "• Speaker: mute. PANIC: kill stuck notes/gates. ? : this manual. Update arrow: check for app updates.\n" +
-                                "• Telemetry pill: audio backend + latency, DSP CPU %, and DROP n if audio dropouts were detected."
+                                "• Telemetry pill: audio backend + latency, audio CPU %, and DROP n if audio dropouts were detected."
                         )
                     }
                     item {
@@ -100,8 +100,8 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                     }
                     item {
                         GuideCard(
-                            title = "Native BLE & USB MIDI",
-                            body = "• Tap BLE MIDI in the top bar -> Scan BLE MIDI.\n" +
+                            title = "Bluetooth & USB MIDI",
+                            body = "• Tap BLE MIDI in the top bar -> Scan Bluetooth.\n" +
                                 "• Direct GATT high-priority connection works with M-VAVE SMC-PAD, SMK-37 Pro, SMK-25 Mini, WIDI, Korg, Akai, Roland, Arturia, etc.\n" +
                                 "• Bidirectional: patch any sequencer into MIDI OUT CV / OUT GT to drive external synths!\n" +
                                 "• Add MIDI:POLY for instant 8-voice polyphonic modular patches."
@@ -110,7 +110,7 @@ fun ManualHelpDialog(onDismiss: () -> Unit) {
                     item {
                         GuideCard(
                             title = "Eurorack Signal Convention (48 kHz 32-bit Float)",
-                            body = "• Audio: ±5.0 V nominal (OUT module applies EQ & soft limiting).\n" +
+                            body = "• Audio: ±5.0 V nominal (OUT module applies equalizer & soft limiting).\n" +
                                 "• Pitch CV (1V/Oct): 0.0 V = C4 (261.63 Hz, MIDI 60); +1.0 V = C5.\n" +
                                 "• Gates & Triggers: +5.0 V High / 0.0 V Low (1.5 V rising threshold)."
                         )

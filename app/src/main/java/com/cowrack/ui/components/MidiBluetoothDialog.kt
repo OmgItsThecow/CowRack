@@ -81,7 +81,7 @@ fun MidiBluetoothDialog(
                     Icon(Icons.Default.Bluetooth, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Native BLE & USB MIDI",
+                        text = "Bluetooth & USB MIDI",
                         color = CowRackColors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
@@ -106,13 +106,13 @@ fun MidiBluetoothDialog(
                     ) {
                         Icon(
                             imageVector = if (isScanning) Icons.AutoMirrored.Filled.BluetoothSearching else Icons.Default.Bluetooth,
-                            contentDescription = "Scan BLE",
+                            contentDescription = "Scan Bluetooth",
                             tint = Color.Black,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (isScanning) "Scanning BLE..." else "Scan BLE MIDI",
+                            text = if (isScanning) "Scanning Bluetooth..." else "Scan Bluetooth",
                             color = Color.Black,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold
@@ -196,7 +196,7 @@ fun MidiBluetoothDialog(
                         colors = CheckboxDefaults.colors(checkedColor = CowRackColors.Turquoise)
                     )
                     Text(
-                        text = "Show all nearby BLE devices (unfiltered)",
+                        text = "Show all nearby Bluetooth devices (unfiltered)",
                         color = CowRackColors.TextSecondary,
                         fontSize = 11.sp
                     )
@@ -220,12 +220,12 @@ fun MidiBluetoothDialog(
                     }
 
                     item {
-                        Text("DISCOVERED BLUETOOTH LE DEVICES", color = CowRackColors.Amber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("DISCOVERED BLUETOOTH DEVICES", color = CowRackColors.Amber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     if (bleDevices.isEmpty()) {
                         item {
                             Text(
-                                text = if (isScanning) "Searching for BLE MIDI hardware..." else "Tap Scan BLE MIDI to discover controllers.",
+                                text = if (isScanning) "Searching for Bluetooth MIDI hardware..." else "Tap Scan Bluetooth to discover controllers.",
                                 color = CowRackColors.TextMuted,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(vertical = 6.dp)

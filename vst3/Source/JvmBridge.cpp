@@ -51,7 +51,7 @@ bool JvmBridge::findAndCreateJvm(const std::string& classpath) {
         jvmMod = LoadLibraryA("jvm.dll");
     }
     if (!jvmMod) {
-        status_ = "jvm.dll not found (set JAVA_HOME or install JRE)";
+        status_ = "jvm.dll not found (set JAVA_HOME or install Java)";
         return false;
     }
 
@@ -163,20 +163,20 @@ bool JvmBridge::ensureInitialized(const std::string& libDir) {
 
     std::string cp = buildClasspath(libDir);
     if (cp.empty()) {
-        status_ = "No JARs found in " + libDir;
+        status_ = "No Java (.jar) files found in " + libDir;
         return false;
     }
     if (!findAndCreateJvm(cp)) return false;
 
     JNIEnv* env = getEnvForCurrentThread();
     if (!env) {
-        status_ = "Could not attach thread to JVM";
+        status_ = "Could not attach thread to Java Virtual Machine";
         return false;
     }
     if (!cacheMethods(env)) return false;
 
     ready_ = true;
-    status_ = "JVM DSP active (" + std::to_string(presetCount_) + " presets)";
+    status_ = "Audio engine active (" + std::to_string(presetCount_) + " presets)";
     return true;
 }
 

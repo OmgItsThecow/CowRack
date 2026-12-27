@@ -65,7 +65,7 @@ fun LinkSyncDialog(
                     Icon(Icons.Default.Link, null, tint = CowRackColors.Turquoise, modifier = Modifier.size(20.dp))
                     Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
                         Text(
-                            text = "CowLink LAN & CowSuite Sync",
+                            text = "CowLink Local Network & CowSuite Sync",
                             color = CowRackColors.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -219,7 +219,7 @@ fun LinkSyncDialog(
                                 text = if (linkState.enabled) {
                                     "Listening for CowRack, CowDrums & Spellchord on Wi-Fi / Android Broadcast..."
                                 } else {
-                                    "Turn on CowLink Sync above to discover LAN & CowSuite peers."
+                                    "Turn on CowLink Sync above to discover local network & CowSuite peers."
                                 },
                                 color = CowRackColors.TextMuted,
                                 fontSize = 11.sp
