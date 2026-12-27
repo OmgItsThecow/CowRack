@@ -22,9 +22,12 @@ object FactoryPerformanceMappings {
             vcf1.res Squeal k T 0 .8
             vcf1.drive Grit k T 0 .75
             vcf1.cvAmt Env_Amt k T .2 .95
+            fm1.index FM_Bite k T 0 .8
             env1.dec Pluck s R .05 .8
             kick1.decay Punch s R .1 .8
             hat1.decay Sizzle s R .05 .7
+            euc1.f1 Euclid_Fill k R 0 1
+            ch1.p1 Glitch_Prob s R 0 1
             seq1.slideTime Slide s R 0 .6
             clk1.swing Swing s R 0 .5
             dly1.feedback Echoes k S 0 .8
@@ -81,6 +84,42 @@ object FactoryPerformanceMappings {
             lfo1.depth Depth s M 0 .9
             dly1.feedback Echoes k S 0 .8
             dly1.mix Dub s S 0 .6
+        """,
+        "factory_forest_twilight_glitch" to """
+            fm1.index Bite k T 0 .85
+            fm1.feedback Fizz k T 0 .75
+            vcf1.cutoff Open k T .08 .95
+            vcf1.res Squeal k T 0 .85
+            euc1.f1 Euclid_Fill k R 0 1
+            ch1.p1 Glitch_Prob s R 0 1
+            rand1.density Density k R .1 1
+            kick1.decay Punch s R .1 .8
+            lfo1.rate Wobble k M 0 .85
+            dly1.feedback Echoes k S 0 .85
+            dly1.mix Dub s S 0 .65
+        """,
+        "factory_fullon_melodic_acid" to """
+            vcf1.cutoff Open k T .08 .95
+            vcf1.res Squeal k T 0 .85
+            vcf1.drive Grit k T 0 .8
+            lead1.detune Detune k T .1 .85
+            env1.dec Pluck s R .05 .8
+            kick1.decay Punch s R .1 .8
+            hat1.decay Sizzle s R .05 .7
+            seq1.slideTime Slide s R 0 .6
+            dly1.feedback Echoes k S 0 .8
+            dly1.mix Dub s S 0 .65
+        """,
+        "factory_progressive_psy" to """
+            vcf1.cutoff Open k T .08 .95
+            vcf1.res Squeal k T 0 .75
+            env1.dec Bounce s R .05 .85
+            kick1.decay Punch s R .1 .85
+            hat1.decay Sizzle s R .05 .75
+            lfo1.rate Pad_Rate k M .05 .75
+            lfo1.depth Pad_Depth s M 0 .9
+            dly1.feedback Echoes k S 0 .85
+            dly1.mix Space s S 0 .7
         """,
         // ---- Techno / acid / industrial ----
         "factory_acid_303" to """
