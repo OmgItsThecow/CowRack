@@ -777,8 +777,8 @@ object FactoryPatches {
             mod("vca1", ModuleType.VCA, 1, 5, mapOf("lvl1" to 0.82f, "curve" to 0.42f)),
             mod("mix1", ModuleType.MIX_4, 2, 0, mapOf("l1" to 0.88f, "l2" to 1.0f, "l3" to 0.75f, "l4" to 0.85f)),
             mod("rvb1", ModuleType.FX_RVB1, 2, 1, mapOf("size" to 0.88f, "mix" to 0.24f)),
-            mod("dist1", ModuleType.FX_DIST, 2, 2, mapOf("drive" to 1.6f, "tone" to 0.62f, "mix" to 0.30f)),
-            mod("lim1", ModuleType.LIM, 2, 3, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("dist1", ModuleType.FX_DIST, 2, 2, mapOf("drive" to 1.6f, "tone" to 3400f, "mix" to 0.30f)),
+            mod("lim1", ModuleType.LIM, 2, 3, mapOf("thresh" to 0.82f, "makeup" to 1.0f)),
             mod("out1", ModuleType.OUT, 2, 4, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
@@ -947,7 +947,7 @@ object FactoryPatches {
             mod("chd1", ModuleType.SEQ_CHORD, 0, 1, mapOf("length" to 4f, "octave" to 2f, "gateLen" to 0.85f), customData = mapOf("roots" to "0,5,7,3", "types" to "2,2,3,2")),
             mod("saw1", ModuleType.SUPERSAW, 0, 2, mapOf("waves" to 7f, "detune" to 0.55f, "att" to 0.9f, "dec" to 1.5f, "sus" to 0.78f, "rel" to 3.2f, "gain" to 0.55f)),
             mod("dly1", ModuleType.FX_DLY1, 1, 0, mapOf("timeL" to 440f, "timeR" to 660f, "feedback" to 0.62f, "mix" to 0.44f)),
-            mod("grn1", ModuleType.FX_GRAIN, 1, 1, mapOf("size" to 0.55f, "density" to 0.65f, "pitch" to 12f, "spread" to 0.85f, "mix" to 0.28f)),
+            mod("grn1", ModuleType.FX_GRAIN, 1, 1, mapOf("size" to 0.45f, "density" to 0.65f, "pitch" to 12f, "spread" to 0.85f, "mix" to 0.28f)),
             mod("rvb2", ModuleType.FX_RVB2, 1, 2, mapOf("decay" to 0.94f, "shimmer" to 0.65f, "mix" to 0.62f)),
             mod("out1", ModuleType.OUT, 1, 3, mapOf("gainDb" to -2.0f))
         ),
@@ -1498,7 +1498,7 @@ object FactoryPatches {
             mod("vcf1", ModuleType.VCF, 1, 3, mapOf("cutoff" to 420f, "res" to 0.36f, "cvAmt" to 0.62f, "drive" to 1.6f)),
             mod("dst1", ModuleType.FX_DIST, 1, 4, mapOf("mode" to 1f, "drive" to 3.6f, "tone" to 3200f, "mix" to 0.52f)),
             mod("mix1", ModuleType.MIX_HEX, 2, 0, mapOf("l1" to 0.92f, "l2" to 0.84f, "l3" to 0.46f, "l4" to 0.76f, "l5" to 0.42f, "p5" to -0.8f, "l6" to 0.42f, "p6" to 0.8f)),
-            mod("lim1", ModuleType.LIM, 2, 1, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("lim1", ModuleType.LIM, 2, 1, mapOf("thresh" to 0.82f, "makeup" to 1.0f)),
             mod("out1", ModuleType.OUT, 2, 2, mapOf("gainDb" to -2.5f))
         ),
         cables = listOf(
@@ -1588,7 +1588,7 @@ object FactoryPatches {
             mod("dst1", ModuleType.FX_DIST, 2, 2, mapOf("mode" to 2f, "drive" to 4.2f, "tone" to 3400f, "mix" to 0.58f)),
             mod("phs1", ModuleType.FX_PHASE, 2, 3, mapOf("rate" to 0.65f, "depth" to 0.62f, "center" to 920f, "feedback" to 0.42f, "mix" to 0.44f)),
             mod("mix1", ModuleType.MIX_HEX, 2, 4, mapOf("l1" to 0.96f, "l2" to 0.88f, "l3" to 0.40f, "l5" to 0.82f, "p5" to -0.85f, "l6" to 0.82f, "p6" to 0.85f)),
-            mod("lim1", ModuleType.LIM, 3, 0, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("lim1", ModuleType.LIM, 3, 0, mapOf("thresh" to 0.82f, "makeup" to 1.0f)),
             mod("out1", ModuleType.OUT, 3, 1, mapOf("gainDb" to -2.0f))
         ),
         cables = listOf(
@@ -2237,7 +2237,7 @@ object FactoryPatches {
             mod("phs1", ModuleType.FX_PHASE, 2, 2, mapOf("rate" to 0.55f, "depth" to 0.68f, "center" to 960f, "feedback" to 0.48f, "mix" to 0.56f)),
             mod("rvb1", ModuleType.FX_RVB1, 3, 0, mapOf("size" to 0.76f, "damp" to 0.35f, "width" to 0.85f, "mix" to 0.36f)),
             mod("mix1", ModuleType.MIX_HEX, 3, 1, mapOf("l1" to 0.96f, "l2" to 0.84f, "l3" to 0.42f, "l4" to 0.82f, "l5" to 0.74f, "p5" to -1f, "l6" to 0.74f, "p6" to 1f)),
-            mod("lim1", ModuleType.LIM, 3, 2, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("lim1", ModuleType.LIM, 3, 2, mapOf("thresh" to 0.82f, "makeup" to 1.0f)),
             mod("out1", ModuleType.OUT, 3, 3, mapOf("gainDb" to -1.5f))
         ),
         cables = listOf(
@@ -2424,7 +2424,7 @@ object FactoryPatches {
             mod("rvb2", ModuleType.FX_RVB2, 2, 0, mapOf("decay" to 0.82f, "shimmer" to 0.24f, "mix" to 0.34f)),
             mod("eqc1", ModuleType.EQ_COMP, 2, 1, mapOf("lowDb" to -2.0f, "hMidDb" to 2.5f, "highDb" to 2.5f, "threshDb" to -15f, "ratio" to 5.5f, "attack" to 0.003f, "release" to 0.10f, "makeupDb" to 4.5f)),
             mod("mix1", ModuleType.MIX_HEX, 2, 2, mapOf("l1" to 0.78f, "l2" to 0.68f, "l3" to 0.46f, "l5" to 1.15f, "p5" to -1f, "l6" to 1.15f, "p6" to 1f)),
-            mod("lim1", ModuleType.LIM, 2, 3, mapOf("thresh" to 0.82f, "makeup" to 0.0f)),
+            mod("lim1", ModuleType.LIM, 2, 3, mapOf("thresh" to 0.82f, "makeup" to 1.0f)),
             mod("out1", ModuleType.OUT, 2, 4, mapOf("gainDb" to -2.0f))
         ),
         cables = listOf(
