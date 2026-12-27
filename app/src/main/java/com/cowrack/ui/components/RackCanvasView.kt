@@ -649,22 +649,11 @@ fun RackCanvasView(
             }
         }
 
-        // Read-Only Panoramic Overview Shield: blocks all knob/slider/jack/button interactions while zoomed out
+        // Read-Only Fitted Overview Shield: blocks knob/slider/jack/button interactions and keeps view focused on the ideal fit
         if (isOverviewMode) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { centroid, pan, zoom, _ ->
-                            val oldScale = overviewScale
-                            val minS = min(computeFitScale(), 0.16f)
-                            val newScale = (oldScale * zoom).coerceIn(minS, 0.92f)
-                            val ratio = newScale / oldScale.coerceAtLeast(0.01f)
-                            overviewPanX = centroid.x - (centroid.x - overviewPanX) * ratio + pan.x
-                            overviewPanY = centroid.y - (centroid.y - overviewPanY) * ratio + pan.y
-                            overviewScale = newScale
-                        }
-                    }
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = { isOverviewMode = false }
@@ -1063,6 +1052,8 @@ private fun CartoonOverviewModuleOverlay(
     val alpha = if (isDimmed) 0.4f else 1f
     val cardBg = Color(0xFF1A2230)
     val inkColor = Color(0xFF090C11)
+    val inPorts = module.type.ports.filter { it.direction == PortDirection.INPUT }
+    val outPorts = module.type.ports.filter { it.direction == PortDirection.OUTPUT }
 
     Box(
         modifier = modifier
@@ -1078,7 +1069,7 @@ private fun CartoonOverviewModuleOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Bold cartoon header badge
+            // Bold high-contrast header badge (oversized to stay legible when zoomed out)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1086,29 +1077,75 @@ private fun CartoonOverviewModuleOverlay(
                     .clip(RoundedCornerShape(10.dp))
                     .background(accent.copy(alpha = alpha))
                     .border(2.5.dp, inkColor.copy(alpha = alpha), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = module.type.code,
                     color = inkColor,
-                    fontSize = 22.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
-            // Stylized cartoon illustration per module category
+            // Per-module audio glyph
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 10.dp, vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 drawOverviewGlyph(module.type.code, module.type.category, accent, inkColor, alpha)
             }
 
-            // Bottom chunky name pill
+            // Jacks strip: shows all input (ring) and output (filled) jacks colored by signal kind
+            if (inPorts.isNotEmpty() || outPorts.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF0E141E).copy(alpha = alpha))
+                        .border(1.5.dp, inkColor.copy(alpha = alpha), RoundedCornerShape(8.dp))
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val padX = 10f
+                    val drawJackRow: (List<com.cowrack.model.PortSpec>, Float, Boolean) -> Unit = { ports, cy, filled ->
+                        if (ports.isNotEmpty()) {
+                            val maxPerRow = 12
+                            val visible = ports.take(maxPerRow)
+                            val span = (w - padX * 2f).coerceAtLeast(10f)
+                            val step = span / visible.size.coerceAtLeast(1)
+                            val r = min(step * 0.36f, h * 0.18f).coerceAtLeast(3.5f)
+                            visible.forEachIndexed { idx, port ->
+                                val cx = padX + step * (idx + 0.5f)
+                                val col = port.kind.color.copy(alpha = alpha)
+                                drawCircle(color = inkColor.copy(alpha = alpha), radius = r + 2f, center = Offset(cx, cy))
+                                if (filled) {
+                                    drawCircle(color = col, radius = r, center = Offset(cx, cy))
+                                } else {
+                                    drawCircle(color = Color(0xFF0E141E).copy(alpha = alpha), radius = r, center = Offset(cx, cy))
+                                    drawCircle(color = col, radius = r * 0.8f, center = Offset(cx, cy), style = Stroke(width = 3f))
+                                }
+                            }
+                        }
+                    }
+                    when {
+                        inPorts.isNotEmpty() && outPorts.isNotEmpty() -> {
+                            drawJackRow(inPorts, h * 0.30f, false)
+                            drawJackRow(outPorts, h * 0.72f, true)
+                        }
+                        inPorts.isNotEmpty() -> drawJackRow(inPorts, h * 0.50f, false)
+                        else -> drawJackRow(outPorts, h * 0.50f, true)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            // Bottom chunky name pill (oversized for zoomed-out readability)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1116,14 +1153,15 @@ private fun CartoonOverviewModuleOverlay(
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF0E141E).copy(alpha = alpha))
                     .border(2.dp, accent.copy(alpha = alpha * 0.7f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = module.type.displayName.uppercase(),
                     color = Color.White.copy(alpha = alpha),
-                    fontSize = 13.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
