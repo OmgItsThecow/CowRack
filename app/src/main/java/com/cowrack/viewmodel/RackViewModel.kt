@@ -269,7 +269,7 @@ class RackViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
-        val restored = repo.loadLastActivePatch() ?: FactoryPatches.defaultPatch()
+        val restored = FactoryPatches.defaultPatch()
         val savedList = repo.listUserPatches()
         val savedSubRacks = repo.listSubRacks()
         val initialBpm = restored.modules.firstOrNull { it.type == ModuleType.CLOCK }?.params?.get("bpm") ?: 124f
