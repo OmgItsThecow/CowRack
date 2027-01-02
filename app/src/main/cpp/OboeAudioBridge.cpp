@@ -11,7 +11,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "SpscRingBuffer.h"
+#include "cowrack/SpscRingBuffer.h"
 #include "cowrack/PatchJson.h"
 #include "cowrack/RackGraph.h"
 
