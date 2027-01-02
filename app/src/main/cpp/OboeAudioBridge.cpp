@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 #include "SpscRingBuffer.h"
+#include "cowrack/PatchJson.h"
+#include "cowrack/RackGraph.h"
 
 #define LOG_TAG "CowRackOboe"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -102,7 +104,11 @@ public:
 
         if (fmt == oboe::AudioFormat::Float && ch == 2) {
             auto* out = static_cast<float*>(audioData);
-            ring_.popInterleaved(out, static_cast<size_t>(numFrames));
+            if (directCoreMode_.load(std::memory_order_acquire)) {
+                renderDirectInterleaved(out, numFrames);
+            } else {
+                ring_.popInterleaved(out, static_cast<size_t>(numFrames));
+            }
             const int32_t total = numFrames * 2;
             for (int32_t i = 0; i < total; ++i) {
                 out[i] = clampSample(out[i]);
@@ -116,7 +122,11 @@ public:
             int32_t offset = 0;
             while (offset < numFrames) {
                 const int32_t n = std::min(kChunk, numFrames - offset);
-                ring_.popInterleaved(tmp, static_cast<size_t>(n));
+                if (directCoreMode_.load(std::memory_order_acquire)) {
+                    renderDirectInterleaved(tmp, n);
+                } else {
+                    ring_.popInterleaved(tmp, static_cast<size_t>(n));
+                }
                 int16_t* dst = out + offset * 2;
                 const int32_t samples = n * 2;
                 for (int32_t i = 0; i < samples; ++i) {
@@ -304,6 +314,81 @@ private:
         cachedBackendInfo_ = "AudioTrack 48kHz";
     }
 
+public:
+    void setDirectCoreMode(bool enabled) {
+        directCoreMode_.store(enabled, std::memory_order_release);
+    }
+
+    bool loadDirectPatchJson(const char* jsonUtf8) {
+        if (!jsonUtf8) return false;
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        const auto res = cowrack::loadPatchFromJson(jsonUtf8, directGraph_);
+        if (res.ok) {
+            directBpm_.store(res.bpm, std::memory_order_relaxed);
+        }
+        directSpin_.clear(std::memory_order_release);
+        return res.ok;
+    }
+
+    void setDirectParam(int32_t modIdx, int32_t paramIdx, float val) {
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        directGraph_.setModuleParam(modIdx, paramIdx, val);
+        directSpin_.clear(std::memory_order_release);
+    }
+
+    void directNoteOn(int32_t note, float vel) {
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        directGraph_.noteOn(note, vel);
+        directSpin_.clear(std::memory_order_release);
+    }
+
+    void directNoteOff(int32_t note) {
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        directGraph_.noteOff(note);
+        directSpin_.clear(std::memory_order_release);
+    }
+
+    void setDirectTransport(float bpm, bool playing) {
+        directBpm_.store(bpm, std::memory_order_relaxed);
+        directPlaying_.store(playing, std::memory_order_relaxed);
+    }
+
+    void captureDirectScene(int32_t slot) {
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        directGraph_.captureScene(slot);
+        directSpin_.clear(std::memory_order_release);
+    }
+
+    void applyDirectSceneMorph(int32_t slotA, int32_t slotB, float t) {
+        while (directSpin_.test_and_set(std::memory_order_acquire)) {}
+        directGraph_.applySceneMorph(slotA, slotB, t);
+        directSpin_.clear(std::memory_order_release);
+    }
+
+private:
+    void renderDirectInterleaved(float* outInterleaved, int32_t numFrames) {
+        if (!outInterleaved || numFrames <= 0) return;
+        // Non-blocking try-lock: never stall Oboe RT audio callback during patch loads.
+        if (directSpin_.test_and_set(std::memory_order_acquire)) {
+            std::memset(outInterleaved, 0, static_cast<size_t>(numFrames) * 2 * sizeof(float));
+            return;
+        }
+        const float sr = static_cast<float>(sampleRate_);
+        const float bpm = directBpm_.load(std::memory_order_relaxed);
+        const bool playing = directPlaying_.load(std::memory_order_relaxed);
+        int32_t offset = 0;
+        while (offset < numFrames) {
+            const int32_t chunk = std::min<int32_t>(numFrames - offset, cowrack::kMaxBlockSize);
+            directGraph_.renderBlock(directScratchL_.data(), directScratchR_.data(), chunk, sr, bpm, playing);
+            for (int32_t i = 0; i < chunk; ++i) {
+                outInterleaved[(offset + i) * 2] = directScratchL_[static_cast<size_t>(i)] * 0.2f;
+                outInterleaved[(offset + i) * 2 + 1] = directScratchR_[static_cast<size_t>(i)] * 0.2f;
+            }
+            offset += chunk;
+        }
+        directSpin_.clear(std::memory_order_release);
+    }
+
     mutable std::mutex mutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
     cowrack::SpscStereoRingBuffer<16384> ring_;
@@ -312,6 +397,15 @@ private:
     std::atomic<uint64_t> callbackCount_{0};
     std::atomic<float> latencyMs_{8.0f};
     std::string cachedBackendInfo_{"AudioTrack 48kHz"};
+
+    // Direct C++20 cowrack-core rendering state (zero Kotlin/ART GC on Oboe RT thread).
+    std::atomic<bool> directCoreMode_{false};
+    std::atomic<bool> directPlaying_{true};
+    std::atomic<float> directBpm_{120.0f};
+    std::atomic_flag directSpin_ = ATOMIC_FLAG_INIT;
+    cowrack::RackGraph directGraph_;
+    std::array<float, cowrack::kMaxBlockSize> directScratchL_{};
+    std::array<float, cowrack::kMaxBlockSize> directScratchR_{};
 };
 
 CowRackOboeEngine gEngine;
@@ -386,6 +480,56 @@ Java_com_cowrack_dsp_NativeAudioBridge_nativeGetFramesPerBurst(JNIEnv* /*env*/, 
 JNIEXPORT jint JNICALL
 Java_com_cowrack_dsp_NativeAudioBridge_nativeGetUnderrunCount(JNIEnv* /*env*/, jobject /*thiz*/) {
     return gEngine.underrunCount();
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreSetDirectMode(JNIEnv* /*env*/, jobject /*thiz*/, jboolean enabled) {
+    gEngine.setDirectCoreMode(enabled == JNI_TRUE);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreLoadPatchJson(JNIEnv* env, jobject /*thiz*/, jstring jsonStr) {
+    if (!env || !jsonStr) return JNI_FALSE;
+    const char* utf = env->GetStringUTFChars(jsonStr, nullptr);
+    const bool ok = utf ? gEngine.loadDirectPatchJson(utf) : false;
+    if (utf) env->ReleaseStringUTFChars(jsonStr, utf);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreSetParam(
+    JNIEnv* /*env*/, jobject /*thiz*/, jint modIdx, jint paramIdx, jfloat val
+) {
+    gEngine.setDirectParam(modIdx, paramIdx, val);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreNoteOn(JNIEnv* /*env*/, jobject /*thiz*/, jint note, jfloat vel) {
+    gEngine.directNoteOn(note, vel);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreNoteOff(JNIEnv* /*env*/, jobject /*thiz*/, jint note) {
+    gEngine.directNoteOff(note);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreSetTransport(
+    JNIEnv* /*env*/, jobject /*thiz*/, jfloat bpm, jboolean playing
+) {
+    gEngine.setDirectTransport(bpm, playing == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreCaptureScene(JNIEnv* /*env*/, jobject /*thiz*/, jint slot) {
+    gEngine.captureDirectScene(slot);
+}
+
+JNIEXPORT void JNICALL
+Java_com_cowrack_dsp_NativeAudioBridge_nativeCoreApplySceneMorph(
+    JNIEnv* /*env*/, jobject /*thiz*/, jint slotA, jint slotB, jfloat t
+) {
+    gEngine.applyDirectSceneMorph(slotA, slotB, t);
 }
 
 } // extern "C"

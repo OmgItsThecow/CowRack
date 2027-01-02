@@ -903,14 +903,25 @@ private:
 };
 
 /**
- * Stereo Bus EQ + VCA Compressor (EQ:COMP)
+ * Stereo 4-Band Parametric EQ + VCA Bus Compressor (EQ:COMP)
  * (inputs: 0=L, 1=R, 2=SC_IN; outputs: 0=L, 1=R).
+ * Params: 0=thresh, 1=ratio, 2=makeup, 3=lowDb, 4=lowMidDb, 5=highMidDb, 6=highDb, 7=attackMs, 8=releaseMs
  */
 class EqCompModule final : public DspModule {
 public:
     EqCompModule() : DspModule(ModuleType::EQ_COMP, 3, 2) {}
 
-    void reset() override { env_ = 0.0f; }
+    void reset() override {
+        env_ = 0.0f;
+        lastGrDb_ = 0.0f;
+        for (auto& b : biquadState_) b.fill(0.0f);
+    }
+
+    int readTelemetry(float* out, int maxFloats) const override {
+        if (!out || maxFloats < 1) return 0;
+        out[0] = lastGrDb_;
+        return 1;
+    }
 
     void process(const ProcessContext& ctx, ModuleIO& io) override {
         if (io.outputs.size() < 2 || !io.outputs[0] || !io.outputs[1]) return;
@@ -927,13 +938,64 @@ public:
         if (inR) inR->foldToMono(monoR.data(), ctx.frames);
         if (sc) sc->foldToMono(scBuf.data(), ctx.frames);
 
+        const float sr = std::max(ctx.sampleRate, 8000.0f);
         const float thresh = std::clamp(getParam(0, 2.5f), 0.1f, 5.0f);
         const float ratio = std::clamp(getParam(1, 4.0f), 1.0f, 12.0f);
         const float makeup = std::clamp(getParam(2, 1.0f), 0.25f, 3.0f);
+        const float bandDb[4] = {
+            std::clamp(getParam(3, 0.0f), -12.0f, 12.0f),
+            std::clamp(getParam(4, 0.0f), -12.0f, 12.0f),
+            std::clamp(getParam(5, 0.0f), -12.0f, 12.0f),
+            std::clamp(getParam(6, 0.0f), -12.0f, 12.0f)
+        };
+        const float atkMs = std::clamp(getParam(7, 8.0f), 0.5f, 100.0f);
+        const float relMs = std::clamp(getParam(8, 120.0f), 10.0f, 1000.0f);
+        const float atkCoeff = 1.0f - std::exp(-1.0f / (atkMs * 0.001f * sr));
+        const float relCoeff = 1.0f - std::exp(-1.0f / (relMs * 0.001f * sr));
 
+        // 4-band peaking/shelving EQ (100Hz, 400Hz, 2400Hz, 8000Hz)
+        static constexpr float kBandFreqs[4] = {100.0f, 400.0f, 2400.0f, 8000.0f};
+        static constexpr float kBandQ[4] = {0.707f, 1.0f, 1.0f, 0.707f};
+        for (int b = 0; b < 4; ++b) {
+            if (std::fabs(bandDb[b]) < 0.05f) continue;
+            const float A = std::pow(10.0f, bandDb[b] / 40.0f);
+            const float w0 = kTwoPi * std::min(kBandFreqs[b], sr * 0.42f) / sr;
+            const float cosW = std::cos(w0);
+            const float sinW = std::sin(w0);
+            const float alpha = sinW / (2.0f * kBandQ[b]);
+            const float b0 = 1.0f + alpha * A;
+            const float b1 = -2.0f * cosW;
+            const float b2 = 1.0f - alpha * A;
+            const float a0 = 1.0f + alpha / A;
+            const float a1 = -2.0f * cosW;
+            const float a2 = 1.0f - alpha / A;
+            const float invA0 = 1.0f / a0;
+            const float nb0 = b0 * invA0, nb1 = b1 * invA0, nb2 = b2 * invA0;
+            const float na1 = a1 * invA0, na2 = a2 * invA0;
+
+            float& z1L = biquadState_[static_cast<size_t>(b)][0];
+            float& z2L = biquadState_[static_cast<size_t>(b)][1];
+            float& z1R = biquadState_[static_cast<size_t>(b)][2];
+            float& z2R = biquadState_[static_cast<size_t>(b)][3];
+            for (int i = 0; i < ctx.frames; ++i) {
+                const float xL = monoL[i];
+                const float yL = nb0 * xL + z1L;
+                z1L = nb1 * xL - na1 * yL + z2L;
+                z2L = nb2 * xL - na2 * yL;
+                monoL[i] = kernels::sanitizef(yL);
+
+                const float xR = monoR[i];
+                const float yR = nb0 * xR + z1R;
+                z1R = nb1 * xR - na1 * yR + z2R;
+                z2R = nb2 * xR - na2 * yR;
+                monoR[i] = kernels::sanitizef(yR);
+            }
+        }
+
+        float minGr = 1.0f;
         for (int i = 0; i < ctx.frames; ++i) {
             const float det = sc ? std::fabs(scBuf[i]) : std::max(std::fabs(monoL[i]), std::fabs(monoR[i]));
-            const float coeff = (det > env_) ? 0.05f : 0.002f;
+            const float coeff = (det > env_) ? atkCoeff : relCoeff;
             env_ += (det - env_) * coeff;
             float gr = 1.0f;
             if (env_ > thresh) {
@@ -941,49 +1003,57 @@ public:
                 const float target = thresh + over / ratio;
                 gr = target / std::max(env_, 1e-4f);
             }
+            if (gr < minGr) minGr = gr;
             const float gain = gr * makeup;
             io.outputs[0]->voices[0][i] = kernels::sanitizef(monoL[i] * gain);
             io.outputs[1]->voices[0][i] = kernels::sanitizef(monoR[i] * gain);
         }
+        lastGrDb_ = 20.0f * std::log10(std::max(minGr, 1e-4f));
     }
 
 private:
     float env_ = 0.0f;
+    float lastGrDb_ = 0.0f;
+    std::array<std::array<float, 4>, 4> biquadState_{};
 };
 
 /**
- * Stereo Shimmer Reverb (FX:RVB2) (inputs: 0=L, 1=R; outputs: 0=L, 1=R).
+ * Stereo Shimmer FDN Reverb (FX:RVB2) (inputs: 0=L, 1=R, 2=SHIM_CV; outputs: 0=L, 1=R).
  */
 class ShimmerModule final : public DspModule {
 public:
-    ShimmerModule() : DspModule(ModuleType::FX_RVB2, 2, 2) {}
+    ShimmerModule() : DspModule(ModuleType::FX_RVB2, 3, 2) {}
 
-    void reset() override { rvbState_ = {}; }
+    void reset() override { fdnState_ = {}; }
 
     void process(const ProcessContext& ctx, ModuleIO& io) override {
         if (io.outputs.size() < 2 || !io.outputs[0] || !io.outputs[1]) return;
         const PolySignal* inL = !io.inputs.empty() ? io.inputs[0] : nullptr;
         const PolySignal* inR = (io.inputs.size() > 1 && io.inputs[1]) ? io.inputs[1] : inL;
+        const PolySignal* shimCv = io.inputs.size() > 2 ? io.inputs[2] : nullptr;
         io.outputs[0]->activeVoices = 1;
         io.outputs[1]->activeVoices = 1;
 
         std::array<float, kMaxBlockSize> monoL{};
         std::array<float, kMaxBlockSize> monoR{};
+        std::array<float, kMaxBlockSize> shimBuf{};
         if (inL) inL->foldToMono(monoL.data(), ctx.frames);
         if (inR) inR->foldToMono(monoR.data(), ctx.frames);
+        if (shimCv) shimCv->foldToMono(shimBuf.data(), ctx.frames);
 
-        kernels::freeverbBlock(
-            monoL.data(), monoR.data(), nullptr,
+        kernels::shimmerFdnBlock(
+            monoL.data(), monoR.data(), shimCv ? shimBuf.data() : nullptr,
             io.outputs[0]->voices[0].data(),
             io.outputs[1]->voices[0].data(),
-            rvbState_,
-            getParam(0, 0.88f), getParam(1, 0.25f), 1.0f, getParam(2, 0.45f),
-            ctx.frames
+            fdnState_,
+            getParam(0, 0.88f), getParam(1, 0.35f), getParam(3, 0.5f),
+            getParam(4, 4500.0f), getParam(2, 0.45f),
+            ctx.sampleRate, ctx.frames
         );
     }
 
 private:
-    kernels::FreeverbState rvbState_{};
+    kernels::ShimmerFdnState fdnState_{};
 };
 
 /**
@@ -1141,7 +1211,18 @@ std::string_view moduleTypeName(ModuleType type) {
 
 bool parseModuleType(std::string_view name, ModuleType& outType) {
     for (size_t i = 0; i < kModuleTypeCount; ++i) {
-        if (kModuleNames[i] == name) {
+        const std::string_view canon = kModuleNames[i];
+        if (canon.size() != name.size()) continue;
+        bool match = true;
+        for (size_t k = 0; k < canon.size(); ++k) {
+            const char a = canon[k];
+            const char b = (name[k] == ':') ? '_' : name[k];
+            if (a != b) {
+                match = false;
+                break;
+            }
+        }
+        if (match) {
             outType = static_cast<ModuleType>(i);
             return true;
         }

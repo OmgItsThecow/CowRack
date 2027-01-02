@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
+#elif defined(__AVX2__) || defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+#include <immintrin.h>
 #endif
 
 namespace cowrack {
@@ -15,14 +18,15 @@ void PolySignal::foldToMono(float* out, int frames) const {
     if (n <= 0 || !out) return;
 
     const int vCount = std::clamp(activeVoices, 1, kMaxVoices);
-    const float invNorm = 1.0f / std::sqrt(static_cast<float>(vCount));
+    if (vCount == 1) {
+        std::memcpy(out, voices[0].data(), static_cast<size_t>(n) * sizeof(float));
+        return;
+    }
 
-    for (int i = 0; i < n; ++i) {
-        float sum = 0.0f;
-        for (int v = 0; v < vCount; ++v) {
-            sum += voices[v][i];
-        }
-        out[i] = sum * invNorm;
+    const float invNorm = 1.0f / std::sqrt(static_cast<float>(vCount));
+    std::memset(out, 0, static_cast<size_t>(n) * sizeof(float));
+    for (int v = 0; v < vCount; ++v) {
+        kernels::mixAddBlock(out, voices[v].data(), invNorm, n);
     }
 }
 
@@ -36,6 +40,35 @@ float sanitizef(float v) {
 float sanitizeParam(float v, float minV, float maxV, float fallback) {
     if (!std::isfinite(v)) return fallback;
     return std::clamp(v, minV, maxV);
+}
+
+float fastTanh(float x) {
+    if (!std::isfinite(x)) return 0.0f;
+    if (x < -4.0f) return -1.0f;
+    if (x > 4.0f) return 1.0f;
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
+float fastSin01(float phase01) {
+    float p = phase01 - std::floor(phase01);
+    // Shift to [-0.5, 0.5] and evaluate accurate cubic-weighted parabolic sine.
+    float x = p * 2.0f - 1.0f;
+    float y = 4.0f * x * (1.0f - std::fabs(x));
+    return -(y * (0.775f + 0.225f * std::fabs(y)));
+}
+
+float fastExp2(float x) {
+    if (!std::isfinite(x)) return 1.0f;
+    const float clamped = std::clamp(x, -20.0f, 20.0f);
+    const int xi = static_cast<int>(std::floor(clamped));
+    const float xf = clamped - static_cast<float>(xi);
+    // Minimax cubic approximation for 2^xf on [0, 1)
+    const float frac = 1.0f + xf * (0.69314718f + xf * (0.24022651f + xf * (0.05550411f + xf * 0.00961813f)));
+    const uint32_t expBits = static_cast<uint32_t>(xi + 127) << 23;
+    float pow2Int = 1.0f;
+    std::memcpy(&pow2Int, &expBits, sizeof(float));
+    return pow2Int * frac;
 }
 
 float polyBlep(float t, float dt) {
@@ -64,6 +97,22 @@ void mixAddBlock(float* dst, const float* src, float gain, int count) {
         vd = vmlaq_f32(vd, vs, vGain);
         vst1q_f32(dst + i, vd);
     }
+#elif defined(__AVX2__)
+    const __m256 vGain = _mm256_set1_ps(safeGain);
+    for (; i + 8 <= count; i += 8) {
+        __m256 vd = _mm256_loadu_ps(dst + i);
+        const __m256 vs = _mm256_loadu_ps(src + i);
+        vd = _mm256_fmadd_ps(vs, vGain, vd);
+        _mm256_storeu_ps(dst + i, vd);
+    }
+#elif defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+    const __m128 vGain = _mm_set1_ps(safeGain);
+    for (; i + 4 <= count; i += 4) {
+        __m128 vd = _mm_loadu_ps(dst + i);
+        const __m128 vs = _mm_loadu_ps(src + i);
+        vd = _mm_add_ps(vd, _mm_mul_ps(vs, vGain));
+        _mm_storeu_ps(dst + i, vd);
+    }
 #endif
     for (; i < count; ++i) {
         dst[i] += src[i] * safeGain;
@@ -72,8 +121,42 @@ void mixAddBlock(float* dst, const float* src, float gain, int count) {
 
 void softClip5VBlock(float* buf, int count) {
     if (!buf || count <= 0) return;
-    for (int i = 0; i < count; ++i) {
-        buf[i] = 5.0f * std::tanh(sanitizef(buf[i]) * 0.2f);
+    int i = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    const float32x4_t vScale = vdupq_n_f32(0.2f);
+    const float32x4_t vFive = vdupq_n_f32(5.0f);
+    const float32x4_t vLo = vdupq_n_f32(-4.0f);
+    const float32x4_t vHi = vdupq_n_f32(4.0f);
+    const float32x4_t v27 = vdupq_n_f32(27.0f);
+    const float32x4_t v9 = vdupq_n_f32(9.0f);
+    for (; i + 4 <= count; i += 4) {
+        float32x4_t x = vmulq_f32(vld1q_f32(buf + i), vScale);
+        x = vmaxq_f32(vLo, vminq_f32(vHi, x));
+        const float32x4_t x2 = vmulq_f32(x, x);
+        const float32x4_t num = vmulq_f32(x, vaddq_f32(v27, x2));
+        const float32x4_t den = vmlaq_f32(v27, v9, x2);
+        const float32x4_t invDen = vrecpeq_f32(den);
+        const float32x4_t invDenRef = vmulq_f32(invDen, vrecpsq_f32(den, invDen));
+        vst1q_f32(buf + i, vmulq_f32(vFive, vmulq_f32(num, invDenRef)));
+    }
+#elif defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+    const __m128 vScale = _mm_set1_ps(0.2f);
+    const __m128 vFive = _mm_set1_ps(5.0f);
+    const __m128 vLo = _mm_set1_ps(-4.0f);
+    const __m128 vHi = _mm_set1_ps(4.0f);
+    const __m128 v27 = _mm_set1_ps(27.0f);
+    const __m128 v9 = _mm_set1_ps(9.0f);
+    for (; i + 4 <= count; i += 4) {
+        __m128 x = _mm_mul_ps(_mm_loadu_ps(buf + i), vScale);
+        x = _mm_max_ps(vLo, _mm_min_ps(vHi, x));
+        const __m128 x2 = _mm_mul_ps(x, x);
+        const __m128 num = _mm_mul_ps(x, _mm_add_ps(v27, x2));
+        const __m128 den = _mm_add_ps(v27, _mm_mul_ps(v9, x2));
+        _mm_storeu_ps(buf + i, _mm_mul_ps(vFive, _mm_div_ps(num, den)));
+    }
+#endif
+    for (; i < count; ++i) {
+        buf[i] = 5.0f * fastTanh(sanitizef(buf[i]) * 0.2f);
     }
 }
 
@@ -96,6 +179,7 @@ void zdfSvfBlock(
     if (!in || !lpOut || !bpOut || !hpOut || !notchOut || count <= 0) return;
 
     const float sr = (std::isfinite(sampleRate) && sampleRate >= 8000.0f) ? sampleRate : kDefaultSampleRate;
+    const float invSr = 1.0f / sr;
     const float safeCutoff = sanitizeParam(cutoff, 20.0f, sr * 0.44f, 1000.0f);
     const float safeRes = sanitizeParam(res, 0.0f, 0.975f, 0.1f);
     const float safeCvAmt = sanitizeParam(cvAmt, -10.0f, 10.0f, 0.0f);
@@ -105,20 +189,29 @@ void zdfSvfBlock(
     float ic1eq = sanitizef(state.ic1eq);
     float ic2eq = sanitizef(state.ic2eq);
 
+    // Cache SVF coefficients when cutoff/res CV are static.
+    float lastFc = -1.0f;
+    float lastRq = -1.0f;
+    float g = 0.0f, k = 2.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+
     for (int i = 0; i < count; ++i) {
         const float cutSample = (cutCv && std::isfinite(cutCv[i])) ? cutCv[i] : 0.0f;
         const float resSample = (resCv && std::isfinite(resCv[i])) ? resCv[i] : 0.0f;
         const float cvMod = cutCv ? std::clamp(cutSample * safeCvAmt, -5.0f, 5.0f) : 0.0f;
-        const float fc = std::clamp(safeCutoff * std::exp2(cvMod), 20.0f, maxFc);
+        const float fc = std::clamp(safeCutoff * fastExp2(cvMod), 20.0f, maxFc);
         const float rq = std::clamp(safeRes + (resCv ? resSample * 0.08f : 0.0f), 0.0f, 0.975f);
 
-        const float g = std::tan(kPi * fc / sr);
-        const float k = 2.0f - 2.0f * rq;
-        const float a1 = 1.0f / (1.0f + g * (g + k));
-        const float a2 = g * a1;
-        const float a3 = g * a2;
+        if (fc != lastFc || rq != lastRq) {
+            lastFc = fc;
+            lastRq = rq;
+            g = std::tan(kPi * fc * invSr);
+            k = 2.0f - 2.0f * rq;
+            a1 = 1.0f / (1.0f + g * (g + k));
+            a2 = g * a1;
+            a3 = g * a2;
+        }
 
-        const float v0 = std::tanh((sanitizef(in[i]) * 0.2f) * safeDrive) * 5.0f;
+        const float v0 = fastTanh((sanitizef(in[i]) * 0.2f) * safeDrive) * 5.0f;
         const float v3 = v0 - ic2eq;
         const float v1 = a1 * ic1eq + a2 * v3;
         const float v2 = ic2eq + a2 * ic1eq + a3 * v3;
@@ -185,7 +278,7 @@ void vcoVoiceBlock(
         if (hasDrift) {
             dPh += 0.37f * invSr;
             if (dPh >= 1.0f) dPh -= 1.0f;
-            analogDrift = std::sin(dPh * kTwoPi) * 0.008f * sDriftAmt;
+            analogDrift = fastSin01(dPh) * 0.008f * sDriftAmt;
         }
 
         const float pitchSample = (pitchCv ? pitchCv[i] : 0.0f) + sBaseSemi + analogDrift +
@@ -193,7 +286,7 @@ void vcoVoiceBlock(
         if (pitchSample != lastCv) {
             lastCv = pitchSample;
             const float safeCv = std::isfinite(pitchSample) ? std::clamp(pitchSample, -6.0f, 8.0f) : 0.0f;
-            cachedFreq = std::clamp(kC4Freq * std::exp2(safeCv), 4.0f, 19500.0f);
+            cachedFreq = std::clamp(kC4Freq * fastExp2(safeCv), 4.0f, 19500.0f);
         }
         const float dt = cachedFreq * invSr;
         ph += dt;
@@ -204,7 +297,7 @@ void vcoVoiceBlock(
             0.05f, 0.95f
         );
 
-        const float sinVal = std::sin(ph * kTwoPi);
+        const float sinVal = fastSin01(ph);
         const float triVal = 1.0f - 4.0f * std::fabs(ph - 0.5f);
         const float sawVal = (1.0f - 2.0f * ph) + polyBlep(ph, dt);
         float p2 = ph + (1.0f - pw);
@@ -240,9 +333,13 @@ void supersawBlock(
 
     const int wCount = std::clamp(waves, 1, 9);
     const float sr = (std::isfinite(sampleRate) && sampleRate >= 8000.0f) ? sampleRate : kDefaultSampleRate;
+    const float invSr = 1.0f / sr;
     const float safeDetune = sanitizeParam(detune, 0.0f, 2.0f, 0.5f);
     const float safeGain = sanitizeParam(gain, 0.0f, 4.0f, 1.0f);
     const float norm = 1.0f / std::sqrt(static_cast<float>(wCount));
+
+    float lastCv = NAN;
+    float baseFreq = kC4Freq * 0.5f;
 
     for (int i = 0; i < count; ++i) {
         const float envVal = (envBuf && std::isfinite(envBuf[i])) ? std::clamp(envBuf[i], 0.0f, 2.0f) : 1.0f;
@@ -253,14 +350,17 @@ void supersawBlock(
         }
         const float pitchSample = (pitchCv && std::isfinite(pitchCv[i])) ? pitchCv[i] : -1.0f;
         const float cv = pitchCv ? std::clamp(pitchSample, -6.0f, 6.0f) : -1.0f;
-        const float baseFreq = std::clamp(kC4Freq * std::exp2(cv), 15.0f, 16000.0f);
+        if (cv != lastCv) {
+            lastCv = cv;
+            baseFreq = std::clamp(kC4Freq * fastExp2(cv), 15.0f, 16000.0f);
+        }
 
         float sumL = 0.0f;
         float sumR = 0.0f;
         for (int w = 0; w < wCount; ++w) {
             const float dtVal = std::isfinite(detuneTable[w]) ? detuneTable[w] : 0.0f;
             const float f = std::clamp(baseFreq * (1.0f + dtVal * safeDetune * 0.65f), 12.0f, 19000.0f);
-            const float dt = f / sr;
+            const float dt = f * invSr;
             float ph = std::isfinite(phases[w]) ? (phases[w] + dt) : 0.0f;
             if (ph >= 1.0f || ph < 0.0f) ph -= std::floor(ph);
             phases[w] = ph;
@@ -271,8 +371,8 @@ void supersawBlock(
             sumR += saw * pan * 1.4f;
         }
         const float scale = norm * envVal * safeGain * 3.8f;
-        outL[i] = sanitizef(5.0f * std::tanh((sumL * scale) * 0.2f));
-        outR[i] = sanitizef(5.0f * std::tanh((sumR * scale) * 0.2f));
+        outL[i] = sanitizef(5.0f * fastTanh((sumL * scale) * 0.2f));
+        outR[i] = sanitizef(5.0f * fastTanh((sumR * scale) * 0.2f));
     }
 }
 
@@ -360,11 +460,126 @@ void freeverbBlock(
             yR = oR;
         }
 
-        const float stL = 5.0f * std::tanh(sanitizef(yL * wet1 + yR * wet2) * 0.2f);
-        const float stR = 5.0f * std::tanh(sanitizef(yR * wet1 + yL * wet2) * 0.2f);
+        const float stL = 5.0f * fastTanh(sanitizef(yL * wet1 + yR * wet2) * 0.2f);
+        const float stR = 5.0f * fastTanh(sanitizef(yR * wet1 + yL * wet2) * 0.2f);
         outL[i] = iL + (stL - iL) * sMix;
         outR[i] = iR + (stR - iR) * sMix;
     }
+}
+
+void shimmerFdnBlock(
+    const float* inL,
+    const float* inR,
+    const float* shimCv,
+    float* outL,
+    float* outR,
+    ShimmerFdnState& state,
+    float decay,
+    float baseShim,
+    float modAmt,
+    float dampHz,
+    float mix,
+    float sampleRate,
+    int count
+) {
+    if (!inL || !inR || !outL || !outR || count <= 0) return;
+
+    static constexpr int kLineLens[4] = {1789, 2347, 3109, 3917};
+    static constexpr int kLineOffs[4] = {0, 1789, 4136, 7245};
+    constexpr int shimSize = ShimmerFdnState::kShimmerSize;
+
+    const float sr = sanitizeParam(sampleRate, 8000.0f, 192000.0f, kDefaultSampleRate);
+    const float sDecay = sanitizeParam(decay, 0.15f, 0.985f, 0.85f);
+    const float sBaseShim = sanitizeParam(baseShim, 0.0f, 0.85f, 0.3f);
+    const float sModAmt = sanitizeParam(modAmt, 0.0f, 2.0f, 0.5f);
+    const float sDampHz = sanitizeParam(dampHz, 80.0f, sr * 0.44f, 4500.0f);
+    const float sMix = sanitizeParam(mix, 0.0f, 1.0f, 0.35f);
+
+    const float g = std::tan(kPi * sDampHz / sr);
+    const float k = 2.0f - 1.92f * 0.1f;
+    const float a1 = 1.0f / (1.0f + g * (g + k));
+    const float a2 = g * a1;
+    const float a3 = g * a2;
+
+    int shimWrite = state.shimWrite;
+    if (shimWrite < 0 || shimWrite >= shimSize) shimWrite = 0;
+    float shimReadA = state.shimReadA;
+    if (!std::isfinite(shimReadA) || shimReadA < 0.0f || shimReadA >= static_cast<float>(shimSize)) shimReadA = 0.0f;
+    float modPhase = state.modPhase;
+    if (!std::isfinite(modPhase) || modPhase < 0.0f || modPhase >= 1.0f) modPhase = 0.0f;
+
+    const float modInc = 0.65f / sr;
+    const float fShimSize = static_cast<float>(shimSize);
+    const float halfShimSize = fShimSize * 0.5f;
+    const float invShimSize = 1.0f / fShimSize;
+
+    for (int i = 0; i < count; ++i) {
+        modPhase += modInc;
+        if (modPhase >= 1.0f) modPhase -= 1.0f;
+        const float lfo = fastSin01(modPhase) * 18.0f * sModAmt;
+
+        const float iL = sanitizef(inL[i]);
+        const float iR = sanitizef(inR[i]);
+
+        float t[4];
+        for (int idx = 0; idx < 4; ++idx) {
+            const int len = kLineLens[idx];
+            const float fLen = static_cast<float>(len);
+            float* line = state.lineBuf + kLineOffs[idx];
+            const float sign = (idx % 2 == 0) ? 1.0f : -1.0f;
+            float readPos = static_cast<float>(state.writeIdx[idx]) + 24.0f + lfo * sign;
+            while (readPos < 0.0f) readPos += fLen;
+            while (readPos >= fLen) readPos -= fLen;
+            const int i0 = static_cast<int>(readPos);
+            const int i1 = (i0 + 1 >= len) ? 0 : (i0 + 1);
+            const float raw = line[i0] + (line[i1] - line[i0]) * (readPos - static_cast<float>(i0));
+
+            const float ic1 = state.svfSt[idx * 2];
+            const float ic2 = state.svfSt[idx * 2 + 1];
+            const float v3 = sanitizef(raw) - ic2;
+            const float v1 = a1 * ic1 + a2 * v3;
+            const float v2 = ic2 + a2 * ic1 + a3 * v3;
+            state.svfSt[idx * 2] = sanitizef(2.0f * v1 - ic1);
+            state.svfSt[idx * 2 + 1] = sanitizef(2.0f * v2 - ic2);
+            t[idx] = v2;
+        }
+
+        const float tankMix = (t[0] + t[1] + t[2] + t[3]) * 0.25f;
+        state.shimBuf[shimWrite] = tankMix;
+        if (++shimWrite >= shimSize) shimWrite = 0;
+        shimReadA += 2.0f;
+        if (shimReadA >= fShimSize) shimReadA -= fShimSize;
+        float shimReadB = shimReadA + halfShimSize;
+        if (shimReadB >= fShimSize) shimReadB -= fShimSize;
+        const float phase01 = shimReadA * invShimSize;
+        const float wA = 0.5f * (1.0f - fastSin01(phase01 + 0.25f));
+        const float shimSample = state.shimBuf[static_cast<int>(shimReadA)] * wA +
+                                 state.shimBuf[static_cast<int>(shimReadB)] * (1.0f - wA);
+        const float effShim = std::clamp(sBaseShim + (shimCv ? shimCv[i] * 0.15f : 0.0f), 0.0f, 0.85f);
+
+        const float fb0 = (t[0] + t[1] + t[2] + t[3]) * 0.5f * sDecay;
+        const float fb1 = (t[0] - t[1] + t[2] - t[3]) * 0.5f * sDecay;
+        const float fb2 = (t[0] + t[1] - t[2] - t[3]) * 0.5f * sDecay;
+        const float fb3 = (t[0] - t[1] - t[2] + t[3]) * 0.5f * sDecay;
+
+        const float shimInj = shimSample * effShim * 0.45f;
+        state.lineBuf[kLineOffs[0] + state.writeIdx[0]] = 5.0f * fastTanh(sanitizef(iL * 0.4f + fb0 + shimInj) * 0.2f);
+        state.lineBuf[kLineOffs[1] + state.writeIdx[1]] = 5.0f * fastTanh(sanitizef(iR * 0.4f + fb1 + shimInj) * 0.2f);
+        state.lineBuf[kLineOffs[2] + state.writeIdx[2]] = 5.0f * fastTanh(sanitizef(iL * 0.4f + fb2 - shimInj) * 0.2f);
+        state.lineBuf[kLineOffs[3] + state.writeIdx[3]] = 5.0f * fastTanh(sanitizef(iR * 0.4f + fb3 - shimInj) * 0.2f);
+        for (int idx = 0; idx < 4; ++idx) {
+            if (++state.writeIdx[idx] >= kLineLens[idx]) state.writeIdx[idx] = 0;
+        }
+
+        const float wetL = 5.0f * fastTanh(sanitizef((t[0] + t[2]) * 0.7f) * 0.2f);
+        const float wetR = 5.0f * fastTanh(sanitizef((t[1] + t[3]) * 0.7f) * 0.2f);
+        outL[i] = iL + (wetL - iL) * sMix;
+        outR[i] = iR + (wetR - iR) * sMix;
+    }
+
+    state.shimWrite = shimWrite;
+    state.shimReadA = shimReadA;
+    state.modPhase = modPhase;
 }
 
 void stereoDelayBlock(
@@ -451,8 +666,8 @@ void stereoDelayBlock(
         const float fbL = (fL + (fR - fL) * sPing) * fb;
         const float fbR = (fR + (fL - fR) * sPing) * fb;
 
-        state.bufL[wp] = 5.0f * std::tanh(sanitizef(iL + fbL) * 0.2f);
-        state.bufR[wp] = 5.0f * std::tanh(sanitizef(iR + fbR) * 0.2f);
+        state.bufL[wp] = 5.0f * fastTanh(sanitizef(iL + fbL) * 0.2f);
+        state.bufR[wp] = 5.0f * fastTanh(sanitizef(iR + fbR) * 0.2f);
         if (++wp >= maxSamples) wp = 0;
 
         outL[i] = iL + (fL - iL) * sMix;

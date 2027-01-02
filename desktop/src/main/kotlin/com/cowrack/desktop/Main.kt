@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import com.cowrack.data.FactoryPatches
+import com.cowrack.data.SubRackLibrary
 import com.cowrack.model.ModuleCategory
 import com.cowrack.model.ModuleType
 import com.cowrack.ui.components.RackCanvasView
@@ -49,8 +52,13 @@ fun main() = application {
         title = "CowRack Modular Synth",
         state = WindowState(width = 1360.dp, height = 860.dp),
         onKeyEvent = {
-            if (it.type == KeyEventType.KeyDown && it.key == Key.Spacebar) {
-                controller.play(!controller.isPlaying); true
+            if (it.type == KeyEventType.KeyDown) {
+                when {
+                    it.key == Key.Spacebar -> { controller.play(!controller.isPlaying); true }
+                    it.isCtrlPressed && it.key == Key.Z -> { controller.undo(); true }
+                    it.isCtrlPressed && it.key == Key.Y -> { controller.redo(); true }
+                    else -> false
+                }
             } else false
         }
     ) {
@@ -66,23 +74,39 @@ private fun DesktopApp(c: RackController) {
 
     Column(Modifier.fillMaxSize().background(CowRackColors.BgChassis)) {
         TopBar(c, cpu.dspCpuLoad, onAdd = { addRow = -1; showAdd = true })
+        if (c.showSceneBar) {
+            Row(
+                Modifier.fillMaxWidth().background(CowRackColors.BgCard).padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = c::captureSceneA) { Text("CAP A", color = CowRackColors.Turquoise) }
+                Slider(
+                    value = c.morphValue,
+                    onValueChange = { c.applySceneMorph(it) },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = c::captureSceneB) { Text("CAP B", color = CowRackColors.Amber) }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             RackCanvasView(
                 patch = c.patch,
                 telemetryFlow = c.telemetry,
                 selectedModuleId = c.selectedModuleId,
-                cableOpacity = 0.86f,
-                midiLearnTarget = null,
-                midiLog = emptyList(),
+                cableOpacity = c.cableOpacity,
+                highlightSignalPath = c.highlightSignalPath,
+                midiLearnTarget = c.midiLearnTarget,
+                midiLog = c.midiLog,
                 mappedCcSlots = IntArray(16),
                 nextCableColorIdx = c.nextCableColor,
                 onSelectModule = { c.selectedModuleId = it },
                 onParamChange = { m, p, v, _ -> c.setParam(m, p, v) },
                 onCustomDataChange = { m, k, v -> c.setCustomData(m, k, v) },
                 onCommand = { m, cmd, arg -> c.engine.sendModuleCommand(m, cmd, arg) },
-                onStartMidiLearn = { _, _ -> },
+                onStartMidiLearn = c::startMidiLearn,
                 onMidiModuleSlotLearn = {},
-                onOpenMidiDialog = {},
+                onOpenMidiDialog = c::refreshMidi,
                 onImportWav = {},
                 onExportWav = {},
                 onMoveModule = c::moveModule,
@@ -91,7 +115,7 @@ private fun DesktopApp(c: RackController) {
                 onConnectPorts = c::connect,
                 onDisconnectPort = c::disconnect,
                 onAddRow = c::addRow,
-                onCycleCableOpacity = {},
+                onCycleCableOpacity = c::cycleCableOpacity,
                 onOpenAddModuleForRow = { addRow = it; showAdd = true }
             )
         }
@@ -105,17 +129,26 @@ private fun DesktopApp(c: RackController) {
 @Composable
 private fun TopBar(c: RackController, cpu: Float, onAdd: () -> Unit) {
     var presets by remember { mutableStateOf(false) }
+    var subRacks by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(CowRackColors.BgRail).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text("COWRACK", color = CowRackColors.Turquoise, fontSize = 18.sp)
-        TextButton(onClick = { c.play(!c.isPlaying) }) { Text(if (c.isPlaying) "⏸ PAUSE (Space)" else "▶ PLAY (Space)") }
+        Text("COWRACK", color = CowRackColors.Turquoise, fontSize = 17.sp)
+        TextButton(onClick = { c.play(!c.isPlaying) }) { Text(if (c.isPlaying) "⏸ PAUSE" else "▶ PLAY") }
         TextButton(onClick = { c.mute(!c.isMuted) }) { Text(if (c.isMuted) "🔇 MUTED" else "🔊 MUTE") }
-        TextButton(onClick = onAdd) { Text("+ MODULE") }
+        TextButton(onClick = onAdd) { Text("+ MOD") }
         Box {
-            TextButton(onClick = { presets = true }) { Text("PRESETS ▾  ${c.patch.name}") }
+            TextButton(onClick = { subRacks = true }) { Text("+ SUB-RACK ▾") }
+            DropdownMenu(expanded = subRacks, onDismissRequest = { subRacks = false }) {
+                SubRackLibrary.BUILT_IN.forEach { sr ->
+                    DropdownMenuItem(text = { Text(sr.name) }, onClick = { c.addSubRack(sr); subRacks = false })
+                }
+            }
+        }
+        Box {
+            TextButton(onClick = { presets = true }) { Text("PRESETS ▾ ${c.patch.name}") }
             DropdownMenu(expanded = presets, onDismissRequest = { presets = false }) {
                 FactoryPatches.ALL.forEach { p ->
                     DropdownMenuItem(text = { Text(p.name) }, onClick = { c.loadPatch(p); presets = false })
@@ -125,9 +158,24 @@ private fun TopBar(c: RackController, cpu: Float, onAdd: () -> Unit) {
                 }
             }
         }
+        TextButton(onClick = c::undo, enabled = c.canUndo) { Text("↶") }
+        TextButton(onClick = c::redo, enabled = c.canRedo) { Text("↷") }
+        TextButton(onClick = { c.showSceneBar = !c.showSceneBar }) {
+            Text("MORPH", color = if (c.showSceneBar) CowRackColors.Turquoise else CowRackColors.TextSecondary)
+        }
+        TextButton(onClick = { c.highlightSignalPath = !c.highlightSignalPath }) {
+            Text("TRACE", color = if (c.highlightSignalPath) CowRackColors.Amber else CowRackColors.TextSecondary)
+        }
+        TextButton(onClick = c::refreshMidi) { Text("MIDI") }
+        TextButton(onClick = c::toggleCowLink) {
+            Text("LINK", color = if (c.isCowLinkEnabled) CowRackColors.Turquoise else CowRackColors.TextSecondary)
+        }
+        TextButton(onClick = c::toggleMic) {
+            Text("MIC", color = if (c.isMicEnabled) CowRackColors.Rose else CowRackColors.TextSecondary)
+        }
         TextButton(onClick = c::saveUserPatch) { Text("SAVE") }
         Box(Modifier.weight(1f))
-        Text("CPU ${(cpu * 100).toInt()}%  ·  ${c.telemetry.value.audioBackendInfo}", color = CowRackColors.TextSecondary, fontSize = 12.sp)
+        Text("CPU ${(cpu * 100).toInt()}%  ·  ${c.telemetry.value.audioBackendInfo}", color = CowRackColors.TextSecondary, fontSize = 11.sp)
     }
 }
 

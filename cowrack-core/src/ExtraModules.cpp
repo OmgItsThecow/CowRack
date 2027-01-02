@@ -152,25 +152,206 @@ private:
     bool prevTrig_ = false;
 };
 
-class NoiseTextureModule final : public DspModule {
+class MicModule final : public DspModule {
 public:
-    explicit NoiseTextureModule(ModuleType type) : DspModule(type, 1, 2) {}
-    void reset() override { lp_ = 0.0f; seed_ = 0xCAFEBABEu; }
+    MicModule() : DspModule(ModuleType::MIC, 0, 2) {}
+    void reset() override { env_ = 0.0f; }
     void process(const ProcessContext& ctx, ModuleIO& io) override {
-        for (size_t o = 0; o < io.outputs.size(); ++o) {
-            if (!io.outputs[o]) continue;
-            io.outputs[o]->activeVoices = 1;
-            const float amt = getParam(0, 0.35f);
-            for (int i = 0; i < ctx.frames; ++i) {
-                const float n = nextNoise(seed_);
-                lp_ = lp_ * 0.9f + n * 0.1f;
-                io.outputs[o]->voices[0][i] = kernels::sanitizef(lp_ * amt * 4.0f);
+        if (io.outputs.size() < 2 || !io.outputs[0] || !io.outputs[1]) return;
+        io.outputs[0]->activeVoices = 1;
+        io.outputs[1]->activeVoices = 1;
+        const float gain = std::clamp(getParam(0, 1.0f), 0.0f, 8.0f) * 5.0f;
+        for (int i = 0; i < ctx.frames; ++i) {
+            const float l = ctx.micInL ? kernels::sanitizef(ctx.micInL[i] * gain) : 0.0f;
+            const float r = ctx.micInR ? kernels::sanitizef(ctx.micInR[i] * gain) : l;
+            io.outputs[0]->voices[0][i] = l;
+            io.outputs[1]->voices[0][i] = r;
+        }
+    }
+private:
+    float env_ = 0.0f;
+};
+
+class RadioModule final : public DspModule {
+public:
+    RadioModule() : DspModule(ModuleType::RADIO, 1, 2) {}
+    void reset() override { lpL_ = 0.0f; lpR_ = 0.0f; seed_ = 0x52414431u; }
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        if (io.outputs.size() < 2 || !io.outputs[0] || !io.outputs[1]) return;
+        io.outputs[0]->activeVoices = 1;
+        io.outputs[1]->activeVoices = 1;
+        const float gain = std::clamp(getParam(0, 0.8f), 0.0f, 4.0f);
+        const float staticAmt = std::clamp(getParam(1, 0.15f), 0.0f, 1.0f);
+        for (int i = 0; i < ctx.frames; ++i) {
+            if (ctx.radioInL && ctx.radioInR) {
+                const float n = nextNoise(seed_) * staticAmt * 0.4f;
+                io.outputs[0]->voices[0][i] = kernels::sanitizef(ctx.radioInL[i] * gain * 5.0f + n);
+                io.outputs[1]->voices[0][i] = kernels::sanitizef(ctx.radioInR[i] * gain * 5.0f + n);
+            } else {
+                // Offline HF radio static texture fallback
+                const float nL = nextNoise(seed_);
+                const float nR = nextNoise(seed_);
+                lpL_ = lpL_ * 0.86f + nL * 0.14f;
+                lpR_ = lpR_ * 0.86f + nR * 0.14f;
+                io.outputs[0]->voices[0][i] = kernels::sanitizef(lpL_ * gain * 2.2f);
+                io.outputs[1]->voices[0][i] = kernels::sanitizef(lpR_ * gain * 2.2f);
             }
         }
     }
 private:
-    float lp_ = 0.0f;
-    uint32_t seed_ = 0xCAFEBABEu;
+    float lpL_ = 0.0f;
+    float lpR_ = 0.0f;
+    uint32_t seed_ = 0x52414431u;
+};
+
+class SamplerTapeModule final : public DspModule {
+public:
+    explicit SamplerTapeModule(ModuleType type) : DspModule(type, 3, 2) {
+        // Pre-populate a short 0.5s synthesized chime/percussion loop so it plays even without WAV import.
+        constexpr int kDefaultLen = 24000;
+        buf_.resize(kDefaultLen, 0.0f);
+        for (int i = 0; i < kDefaultLen; ++i) {
+            const float t = static_cast<float>(i) / 48000.0f;
+            const float env = std::exp(-t * 7.0f);
+            buf_[static_cast<size_t>(i)] = (std::sin(kTwoPi * 220.0f * t) + 0.5f * std::sin(kTwoPi * 330.0f * t)) * env * 0.5f;
+        }
+        bufSampleRate_ = 48000.0f;
+    }
+
+    void loadAudioBuffer(const float* samples, int numFrames, float sampleRate) override {
+        if (!samples || numFrames <= 0) return;
+        const int capped = std::min(numFrames, 48000 * 30); // up to 30s mono PCM
+        buf_.assign(samples, samples + capped);
+        bufSampleRate_ = std::max(sampleRate, 8000.0f);
+        playPos_ = 0.0f;
+        playing_ = true;
+    }
+
+    void reset() override {
+        playPos_ = 0.0f;
+        prevTrig_ = false;
+        playing_ = (type_ == ModuleType::TAPE);
+    }
+
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        if (io.outputs.size() < 2 || !io.outputs[0] || !io.outputs[1]) return;
+        io.outputs[0]->activeVoices = 1;
+        io.outputs[1]->activeVoices = 1;
+        if (buf_.empty()) {
+            io.outputs[0]->clear(ctx.frames);
+            io.outputs[1]->clear(ctx.frames);
+            return;
+        }
+
+        const PolySignal* trigIn = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const PolySignal* pitchIn = io.inputs.size() > 1 ? io.inputs[1] : nullptr;
+        const float baseSpeed = std::clamp(getParam(0, 1.0f), -4.0f, 4.0f);
+        const float startFrac = std::clamp(getParam(1, 0.0f), 0.0f, 0.95f);
+        const bool loop = (type_ == ModuleType::TAPE) || (getParam(2, 1.0f) >= 0.5f);
+        const float gain = std::clamp(getParam(3, 1.0f), 0.0f, 4.0f) * 5.0f;
+        const float srRatio = bufSampleRate_ / std::max(ctx.sampleRate, 8000.0f);
+        const float fLen = static_cast<float>(buf_.size());
+
+        for (int i = 0; i < ctx.frames; ++i) {
+            const bool trig = trigIn && (trigIn->voices[0][i] > 1.5f);
+            if (trig && !prevTrig_) {
+                playPos_ = startFrac * fLen;
+                playing_ = true;
+            }
+            prevTrig_ = trig;
+
+            float sample = 0.0f;
+            if (playing_) {
+                const float pitchMul = pitchIn ? kernels::fastExp2(std::clamp(pitchIn->voices[0][i], -3.0f, 3.0f)) : 1.0f;
+                const float step = baseSpeed * pitchMul * srRatio;
+                const int i0 = std::clamp(static_cast<int>(playPos_), 0, static_cast<int>(buf_.size()) - 1);
+                const int i1 = (i0 + 1 < static_cast<int>(buf_.size())) ? (i0 + 1) : (loop ? 0 : i0);
+                const float frac = playPos_ - static_cast<float>(i0);
+                sample = buf_[static_cast<size_t>(i0)] + (buf_[static_cast<size_t>(i1)] - buf_[static_cast<size_t>(i0)]) * frac;
+
+                playPos_ += step;
+                if (playPos_ >= fLen) {
+                    if (loop) playPos_ -= fLen;
+                    else { playPos_ = fLen - 1.0f; playing_ = false; }
+                } else if (playPos_ < 0.0f) {
+                    if (loop) playPos_ += fLen;
+                    else { playPos_ = 0.0f; playing_ = false; }
+                }
+            }
+            const float outV = kernels::sanitizef(sample * gain);
+            io.outputs[0]->voices[0][i] = outV;
+            io.outputs[1]->voices[0][i] = outV;
+        }
+    }
+
+private:
+    std::vector<float> buf_;
+    float bufSampleRate_ = 48000.0f;
+    float playPos_ = 0.0f;
+    bool prevTrig_ = false;
+    bool playing_ = true;
+};
+
+class SpeechModule final : public DspModule {
+public:
+    SpeechModule() : DspModule(ModuleType::SPEECH, 2, 1) {}
+    void reset() override {
+        phase_ = 0.0f;
+        for (auto& s : formants_) s = {};
+    }
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        if (io.outputs.empty() || !io.outputs[0]) return;
+        io.outputs[0]->activeVoices = 1;
+        const PolySignal* pitchIn = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const PolySignal* vowelCv = io.inputs.size() > 1 ? io.inputs[1] : nullptr;
+
+        // 5 vowel formant tables (A, E, I, O, U) -> [F1, F2, F3] Hz
+        static constexpr float kF1[5] = {730.0f, 530.0f, 270.0f, 570.0f, 300.0f};
+        static constexpr float kF2[5] = {1090.0f, 1840.0f, 2290.0f, 840.0f, 870.0f};
+        static constexpr float kF3[5] = {2440.0f, 2480.0f, 3010.0f, 2410.0f, 2240.0f};
+
+        const float baseSemi = getParam(0, -1.0f);
+        const float vowelParam = std::clamp(getParam(1, 0.0f), 0.0f, 4.0f);
+        const float sr = std::max(ctx.sampleRate, 8000.0f);
+        const float invSr = 1.0f / sr;
+
+        for (int i = 0; i < ctx.frames; ++i) {
+            const float cv = (pitchIn ? pitchIn->voices[0][i] : 0.0f) + baseSemi;
+            const float f0 = std::clamp(kC4Freq * 0.5f * kernels::fastExp2(std::clamp(cv, -4.0f, 4.0f)), 40.0f, 1200.0f);
+            phase_ += f0 * invSr;
+            if (phase_ >= 1.0f) phase_ -= 1.0f;
+            // Glottal sawtooth excitation
+            const float exc = (1.0f - 2.0f * phase_) + kernels::polyBlep(phase_, f0 * invSr);
+
+            const float vPos = std::clamp(vowelParam + (vowelCv ? vowelCv->voices[0][i] * 0.5f : 0.0f), 0.0f, 4.0f);
+            const int v0 = std::min(static_cast<int>(vPos), 3);
+            const float vf = vPos - static_cast<float>(v0);
+            const float freqs[3] = {
+                kF1[v0] + (kF1[v0 + 1] - kF1[v0]) * vf,
+                kF2[v0] + (kF2[v0 + 1] - kF2[v0]) * vf,
+                kF3[v0] + (kF3[v0 + 1] - kF3[v0]) * vf
+            };
+            const float gains[3] = {0.65f, 0.45f, 0.25f};
+            float sum = 0.0f;
+            for (int f = 0; f < 3; ++f) {
+                const float g = std::tan(kPi * std::min(freqs[f], sr * 0.42f) * invSr);
+                const float k = 0.18f;
+                const float a1 = 1.0f / (1.0f + g * (g + k));
+                const float a2 = g * a1;
+                const float a3 = g * a2;
+                const float v3 = exc - formants_[f].ic2eq;
+                const float v1 = a1 * formants_[f].ic1eq + a2 * v3;
+                const float v2 = formants_[f].ic2eq + a2 * formants_[f].ic1eq + a3 * v3;
+                formants_[f].ic1eq = kernels::sanitizef(2.0f * v1 - formants_[f].ic1eq);
+                formants_[f].ic2eq = kernels::sanitizef(2.0f * v2 - formants_[f].ic2eq);
+                sum += v1 * gains[f];
+            }
+            io.outputs[0]->voices[0][i] = kernels::sanitizef(5.0f * kernels::fastTanh(sum * 0.6f));
+        }
+    }
+private:
+    float phase_ = 0.0f;
+    std::array<kernels::ZdfSvfState, 3> formants_{};
 };
 
 // ============================================================================
@@ -287,33 +468,117 @@ public:
 //             SEQ_FISH, SEQ_LOTTO, SEQ_TECH, SEQ_TWEAK)
 // ============================================================================
 
+class SeqDrumModule final : public DspModule {
+public:
+    SeqDrumModule() : DspModule(ModuleType::SEQ_DRUM, 2, 4) {}
+    void reset() override { step_ = 0; prevClk_ = false; prevRst_ = false; }
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        const PolySignal* clkIn = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const PolySignal* rstIn = io.inputs.size() > 1 ? io.inputs[1] : nullptr;
+        // 4-channel 16-step bitmasks (default: kick 4-on-floor, snare 4&12, offbeat hat, perc)
+        const uint16_t masks[4] = {
+            static_cast<uint16_t>(getParam(0, 0x1111)),
+            static_cast<uint16_t>(getParam(1, 0x1010)),
+            static_cast<uint16_t>(getParam(2, 0x4444)),
+            static_cast<uint16_t>(getParam(3, 0x0802))
+        };
+        for (size_t o = 0; o < io.outputs.size(); ++o) {
+            if (io.outputs[o]) io.outputs[o]->activeVoices = 1;
+        }
+        for (int i = 0; i < ctx.frames; ++i) {
+            const bool rst = rstIn && (rstIn->voices[0][i] > 1.5f);
+            if (rst && !prevRst_) step_ = 0;
+            prevRst_ = rst;
+            const bool clk = clkIn && (clkIn->voices[0][i] > 1.5f);
+            if (clk && !prevClk_) step_ = (step_ + 1) & 15;
+            prevClk_ = clk;
+            for (int ch = 0; ch < 4 && static_cast<size_t>(ch) < io.outputs.size(); ++ch) {
+                if (io.outputs[ch]) {
+                    const bool hit = ((masks[ch] >> step_) & 1) != 0;
+                    io.outputs[ch]->voices[0][i] = (clk && hit) ? 5.0f : 0.0f;
+                }
+            }
+        }
+    }
+private:
+    int step_ = 0;
+    bool prevClk_ = false;
+    bool prevRst_ = false;
+};
+
+class SeqChordModule final : public DspModule {
+public:
+    SeqChordModule() : DspModule(ModuleType::SEQ_CHORD, 2, 2) {}
+    void reset() override { step_ = 0; prevClk_ = false; prevRst_ = false; }
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        const PolySignal* clkIn = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const PolySignal* rstIn = io.inputs.size() > 1 ? io.inputs[1] : nullptr;
+        // 4-step minor/major7 chord progression (4-voice poly CV out on port 0, poly gate on port 1)
+        static constexpr float kIntervals[4][4] = {
+            {0.0f, 3.0f, 7.0f, 10.0f},   // min7
+            {5.0f, 8.0f, 12.0f, 15.0f},  // iv min7
+            {7.0f, 10.0f, 14.0f, 17.0f}, // v min7
+            {3.0f, 7.0f, 10.0f, 14.0f}   // bIII maj7
+        };
+        if (!io.outputs.empty() && io.outputs[0]) io.outputs[0]->activeVoices = 4;
+        if (io.outputs.size() > 1 && io.outputs[1]) io.outputs[1]->activeVoices = 4;
+        const float rootOff = getParam(0, 0.0f);
+        for (int i = 0; i < ctx.frames; ++i) {
+            const bool rst = rstIn && (rstIn->voices[0][i] > 1.5f);
+            if (rst && !prevRst_) step_ = 0;
+            prevRst_ = rst;
+            const bool clk = clkIn && (clkIn->voices[0][i] > 1.5f);
+            if (clk && !prevClk_) step_ = (step_ + 1) & 3;
+            prevClk_ = clk;
+            for (int v = 0; v < 4; ++v) {
+                const float cv = rootOff + kIntervals[step_][v] / 12.0f;
+                if (!io.outputs.empty() && io.outputs[0]) io.outputs[0]->voices[v][i] = cv;
+                if (io.outputs.size() > 1 && io.outputs[1]) io.outputs[1]->voices[v][i] = clk ? 5.0f : 0.0f;
+            }
+        }
+    }
+private:
+    int step_ = 0;
+    bool prevClk_ = false;
+    bool prevRst_ = false;
+};
+
 class GenericSequencerModule final : public DspModule {
 public:
     explicit GenericSequencerModule(ModuleType type) : DspModule(type, 2, 2) {}
-    void reset() override { step_ = 0; prevClk_ = false; seed_ = 0x55AA1234u; }
+    void reset() override { step_ = 0; prevClk_ = false; prevRst_ = false; seed_ = 0x55AA1234u; }
     void process(const ProcessContext& ctx, ModuleIO& io) override {
         const PolySignal* clkIn = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const PolySignal* rstIn = io.inputs.size() > 1 ? io.inputs[1] : nullptr;
         const int len = std::clamp(static_cast<int>(getParam(8, 8.0f)), 1, 16);
+        const float prob = std::clamp(getParam(9, 1.0f), 0.0f, 1.0f);
         for (size_t o = 0; o < io.outputs.size(); ++o) {
             if (io.outputs[o]) io.outputs[o]->activeVoices = 1;
         }
         const bool isRand = (type_ == ModuleType::SEQ_RAND || type_ == ModuleType::SEQ_FISH ||
                              type_ == ModuleType::SEQ_LOTTO);
         for (int i = 0; i < ctx.frames; ++i) {
+            const bool rst = rstIn && (rstIn->voices[0][i] > 1.5f);
+            if (rst && !prevRst_) step_ = 0;
+            prevRst_ = rst;
             const bool clk = clkIn && (clkIn->voices[0][i] > 1.5f);
             if (clk && !prevClk_) {
                 step_ = (step_ + 1) % len;
-                if (isRand) lastCv_ = nextNoise(seed_) * 1.5f;
+                const float r = (nextNoise(seed_) + 1.0f) * 0.5f;
+                gatePass_ = (r <= prob);
+                if (isRand) lastCv_ = std::round(nextNoise(seed_) * 12.0f) / 12.0f;
             }
             prevClk_ = clk;
             const float cv = isRand ? lastCv_ : getParam(step_ % 8, 0.0f);
             if (!io.outputs.empty() && io.outputs[0]) io.outputs[0]->voices[0][i] = cv;
-            if (io.outputs.size() > 1 && io.outputs[1]) io.outputs[1]->voices[0][i] = clk ? 5.0f : 0.0f;
+            if (io.outputs.size() > 1 && io.outputs[1]) io.outputs[1]->voices[0][i] = (clk && gatePass_) ? 5.0f : 0.0f;
         }
     }
 private:
     int step_ = 0;
     bool prevClk_ = false;
+    bool prevRst_ = false;
+    bool gatePass_ = true;
     float lastCv_ = 0.0f;
     uint32_t seed_ = 0x55AA1234u;
 };
@@ -420,14 +685,76 @@ public:
     }
 };
 
-class PassthroughUtilityModule final : public DspModule {
+class MuxModule final : public DspModule {
 public:
-    explicit PassthroughUtilityModule(ModuleType type) : DspModule(type, 4, 4) {}
+    MuxModule() : DspModule(ModuleType::MUX, 5, 1) {}
+    void reset() override { sel_ = 0; prevClk_ = false; }
     void process(const ProcessContext& ctx, ModuleIO& io) override {
+        if (io.outputs.empty() || !io.outputs[0]) return;
+        const PolySignal* selIn = io.inputs.size() > 4 ? io.inputs[4] : nullptr;
+        const int baseSel = std::clamp(static_cast<int>(getParam(0, 0.0f)), 0, 3);
+        const bool clkMode = getParam(1, 0.0f) >= 0.5f;
+        io.outputs[0]->activeVoices = 1;
+        for (int i = 0; i < ctx.frames; ++i) {
+            int ch = baseSel;
+            if (selIn) {
+                if (clkMode) {
+                    const bool hi = selIn->voices[0][i] > 1.5f;
+                    if (hi && !prevClk_) sel_ = (sel_ + 1) & 3;
+                    prevClk_ = hi;
+                    ch = sel_;
+                } else {
+                    ch = std::clamp(static_cast<int>(std::floor(selIn->voices[0][i] * 0.8f)), 0, 3);
+                }
+            }
+            const PolySignal* src = (static_cast<size_t>(ch) < io.inputs.size()) ? io.inputs[static_cast<size_t>(ch)] : nullptr;
+            io.outputs[0]->voices[0][i] = src ? src->voices[0][i] : 0.0f;
+        }
+    }
+private:
+    int sel_ = 0;
+    bool prevClk_ = false;
+};
+
+class SolModule final : public DspModule {
+public:
+    SolModule() : DspModule(ModuleType::SOL, 1, 1) {}
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        if (io.outputs.empty() || !io.outputs[0]) return;
+        // 9 Solfeggio frequencies converted to 1V/Oct relative to C4 (261.625565 Hz)
+        static constexpr float kSolfeggioCv[9] = {
+            -0.5884f, 0.1235f, 0.5980f, 0.6725f, 1.0130f, 1.2883f, 1.5020f, 1.7034f, 1.8801f
+        };
+        const PolySignal* in = !io.inputs.empty() ? io.inputs[0] : nullptr;
+        const int voices = in ? std::clamp(in->activeVoices, 1, kMaxVoices) : 1;
+        io.outputs[0]->activeVoices = voices;
+        const float octShift = std::round(getParam(0, 0.0f));
+        for (int v = 0; v < voices; ++v) {
+            const float* src = (in && v < in->activeVoices) ? in->voices[v].data() : nullptr;
+            for (int i = 0; i < ctx.frames; ++i) {
+                const float x = src ? src[i] : 0.0f;
+                float best = kSolfeggioCv[0];
+                float bestDist = std::fabs(x - best);
+                for (int k = 1; k < 9; ++k) {
+                    const float d = std::fabs(x - kSolfeggioCv[k]);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = kSolfeggioCv[k];
+                    }
+                }
+                io.outputs[0]->voices[v][i] = best + octShift;
+            }
+        }
+    }
+};
+
+class SplModule final : public DspModule {
+public:
+    SplModule() : DspModule(ModuleType::SPL, 1, 4) {}
+    void process(const ProcessContext& ctx, ModuleIO& io) override {
+        const PolySignal* src = !io.inputs.empty() ? io.inputs[0] : nullptr;
         for (size_t o = 0; o < io.outputs.size(); ++o) {
             if (!io.outputs[o]) continue;
-            const size_t srcIdx = (o < io.inputs.size() && io.inputs[o]) ? o : 0;
-            const PolySignal* src = (srcIdx < io.inputs.size()) ? io.inputs[srcIdx] : nullptr;
             if (src) {
                 const int voices = std::clamp(src->activeVoices, 1, kMaxVoices);
                 io.outputs[o]->activeVoices = voices;
@@ -831,6 +1158,14 @@ public:
     const std::array<float, kTraceLen>& snap1() const { return snap1_; }
     const std::array<float, kTraceLen>& snap2() const { return snap2_; }
 
+    int readTelemetry(float* out, int maxFloats) const override {
+        if (!out || maxFloats <= 0) return 0;
+        int written = 0;
+        for (int i = 0; i < kTraceLen && written < maxFloats; ++i) out[written++] = snap1_[static_cast<size_t>(i)];
+        for (int i = 0; i < kTraceLen && written < maxFloats; ++i) out[written++] = snap2_[static_cast<size_t>(i)];
+        return written;
+    }
+
     void process(const ProcessContext& ctx, ModuleIO& io) override {
         for (size_t o = 0; o < io.outputs.size(); ++o) {
             if (!io.outputs[o]) continue;
@@ -906,6 +1241,13 @@ public:
     }
 
     const std::array<float, kNumBands>& bands() const { return bands_; }
+
+    int readTelemetry(float* out, int maxFloats) const override {
+        if (!out || maxFloats <= 0) return 0;
+        const int n = std::min(kNumBands, maxFloats);
+        for (int i = 0; i < n; ++i) out[i] = bands_[static_cast<size_t>(i)];
+        return n;
+    }
 
     void process(const ProcessContext& ctx, ModuleIO& io) override {
         for (size_t o = 0; o < io.outputs.size(); ++o) {
@@ -1043,12 +1385,11 @@ std::unique_ptr<DspModule> createExtraModule(ModuleType type) {
         case ModuleType::PAD: return std::make_unique<PadSynthModule>();
         case ModuleType::DTMF: return std::make_unique<DtmfModule>();
         case ModuleType::DRUM_VOICE: return std::make_unique<DrumVoiceModule>();
-        case ModuleType::MIC:
-        case ModuleType::SAMPLER:
-        case ModuleType::SPEECH:
-        case ModuleType::TAPE:
-        case ModuleType::RADIO:
-            return std::make_unique<NoiseTextureModule>(type);
+        case ModuleType::MIC: return std::make_unique<MicModule>();
+        case ModuleType::SAMPLER: return std::make_unique<SamplerTapeModule>(ModuleType::SAMPLER);
+        case ModuleType::SPEECH: return std::make_unique<SpeechModule>();
+        case ModuleType::TAPE: return std::make_unique<SamplerTapeModule>(ModuleType::TAPE);
+        case ModuleType::RADIO: return std::make_unique<RadioModule>();
 
         case ModuleType::UNISON: return std::make_unique<UnisonModule>();
 
@@ -1056,8 +1397,8 @@ std::unique_ptr<DspModule> createExtraModule(ModuleType type) {
         case ModuleType::CHANCE: return std::make_unique<ChanceModule>();
         case ModuleType::LOGIC: return std::make_unique<LogicModule>();
 
-        case ModuleType::SEQ_DRUM:
-        case ModuleType::SEQ_CHORD:
+        case ModuleType::SEQ_DRUM: return std::make_unique<SeqDrumModule>();
+        case ModuleType::SEQ_CHORD: return std::make_unique<SeqChordModule>();
         case ModuleType::SEQ_GRID:
         case ModuleType::SEQ_ROLL:
         case ModuleType::SEQ_RAND:
@@ -1072,10 +1413,9 @@ std::unique_ptr<DspModule> createExtraModule(ModuleType type) {
         case ModuleType::QUANT: return std::make_unique<QuantizerModule>();
         case ModuleType::SLW: return std::make_unique<SlewModule>();
         case ModuleType::TRANS: return std::make_unique<TransposeModule>();
-        case ModuleType::MUX:
-        case ModuleType::SOL:
-        case ModuleType::SPL:
-            return std::make_unique<PassthroughUtilityModule>(type);
+        case ModuleType::MUX: return std::make_unique<MuxModule>();
+        case ModuleType::SOL: return std::make_unique<SolModule>();
+        case ModuleType::SPL: return std::make_unique<SplModule>();
 
         case ModuleType::FX_BIT: return std::make_unique<BitcrushModule>();
         case ModuleType::FX_PHASE: return std::make_unique<PhaseModule>();

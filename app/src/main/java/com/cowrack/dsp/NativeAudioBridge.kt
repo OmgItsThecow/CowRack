@@ -179,6 +179,39 @@ object NativeAudioBridge {
         }
     }
 
+    fun setDirectCoreMode(enabled: Boolean) {
+        if (isNativeAvailable) runCatching { nativeCoreSetDirectMode(enabled) }
+    }
+
+    fun loadDirectPatchJson(json: String): Boolean {
+        if (!isNativeAvailable) return false
+        return runCatching { nativeCoreLoadPatchJson(json) }.getOrDefault(false)
+    }
+
+    fun setDirectParam(modIdx: Int, paramIdx: Int, value: Float) {
+        if (isNativeAvailable) runCatching { nativeCoreSetParam(modIdx, paramIdx, value) }
+    }
+
+    fun directNoteOn(note: Int, velocity: Float) {
+        if (isNativeAvailable) runCatching { nativeCoreNoteOn(note, velocity) }
+    }
+
+    fun directNoteOff(note: Int) {
+        if (isNativeAvailable) runCatching { nativeCoreNoteOff(note) }
+    }
+
+    fun setDirectTransport(bpm: Float, playing: Boolean) {
+        if (isNativeAvailable) runCatching { nativeCoreSetTransport(bpm, playing) }
+    }
+
+    fun captureDirectScene(slot: Int) {
+        if (isNativeAvailable) runCatching { nativeCoreCaptureScene(slot) }
+    }
+
+    fun applyDirectSceneMorph(slotA: Int, slotB: Int, t: Float) {
+        if (isNativeAvailable) runCatching { nativeCoreApplySceneMorph(slotA, slotB, t) }
+    }
+
     private external fun nativeStartOboe(sampleRate: Int): Boolean
     private external fun nativeStopOboe()
     private external fun nativeWriteStereoBlock(left: FloatArray, right: FloatArray, frames: Int): Int
@@ -189,6 +222,14 @@ object NativeAudioBridge {
     private external fun nativeGetXRunCount(): Int
     private external fun nativeGetFramesPerBurst(): Int
     private external fun nativeGetUnderrunCount(): Int
+    private external fun nativeCoreSetDirectMode(enabled: Boolean)
+    private external fun nativeCoreLoadPatchJson(json: String): Boolean
+    private external fun nativeCoreSetParam(modIdx: Int, paramIdx: Int, value: Float)
+    private external fun nativeCoreNoteOn(note: Int, velocity: Float)
+    private external fun nativeCoreNoteOff(note: Int)
+    private external fun nativeCoreSetTransport(bpm: Float, playing: Boolean)
+    private external fun nativeCoreCaptureScene(slot: Int)
+    private external fun nativeCoreApplySceneMorph(slotA: Int, slotB: Int, t: Float)
 
     private external fun nativeMixAddBlock(dst: FloatArray, src: FloatArray, gain: Float, count: Int)
     private external fun nativeSoftClip5VBlock(buf: FloatArray, count: Int)

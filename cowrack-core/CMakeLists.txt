@@ -11,7 +11,10 @@ add_library(cowrack_core STATIC
     src/ExtraModules.cpp
     src/RackGraph.cpp
     src/PatchJson.cpp
+    src/CowRackCApi.cpp
 )
+
+set_target_properties(cowrack_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_include_directories(cowrack_core
     PUBLIC

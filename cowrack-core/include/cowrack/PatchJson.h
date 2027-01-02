@@ -15,20 +15,16 @@ struct PatchLoadResult {
 };
 
 /**
- * Dependency-free JSON loader for cross-platform CowRack patches (.cowrack / .cowsub).
- *
- * Expected minimal schema:
- * {
- *   "name": "My Patch",
- *   "bpm": 124.0,
- *   "modules": [
- *     { "id": "vco1", "type": "VCO", "params": { "0": 0.0, "1": 0.5 } }
- *   ],
- *   "cables": [
- *     { "from": "vco1", "fromPort": 2, "to": "out1", "toPort": 0 }
- *   ]
- * }
+ * Dependency-free JSON loader/serializer for cross-platform CowRack patches (.cowrack / .cowsub).
+ * Supports both legacy index-keyed JSON ("from", "fromPort": 2, "params": {"0": 0.5})
+ * and canonical string-keyed .cowrack JSON ("fromModuleId", "fromPortId": "saw", "params": {"cutoff": 900.0}).
  */
 PatchLoadResult loadPatchFromJson(std::string_view json, RackGraph& graph);
+
+/** Append a .cowsub Sub-Rack onto an existing RackGraph with an ID prefix (does not clear graph). */
+PatchLoadResult appendSubRackFromJson(std::string_view json, RackGraph& graph, std::string_view idPrefix = "sub_");
+
+/** Serialize a RackGraph (including captured scenes) into canonical JSON. */
+std::string savePatchToJson(const RackGraph& graph, std::string_view patchName = "CowRack Patch", float bpm = 120.0f);
 
 } // namespace cowrack

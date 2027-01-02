@@ -7,6 +7,9 @@ namespace cowrack::kernels {
 float sanitizef(float v);
 float sanitizeParam(float v, float minV, float maxV, float fallback);
 float polyBlep(float t, float dt);
+float fastTanh(float x);
+float fastSin01(float phase01);
+float fastExp2(float x);
 
 void mixAddBlock(float* dst, const float* src, float gain, int count);
 void softClip5VBlock(float* buf, int count);
@@ -93,6 +96,34 @@ void freeverbBlock(
     float damp,
     float width,
     float mix,
+    int count
+);
+
+struct ShimmerFdnState {
+    static constexpr int kTotalLines = 7245 + 3917;
+    static constexpr int kShimmerSize = 4096;
+    float lineBuf[kTotalLines]{};
+    int writeIdx[4]{};
+    float svfSt[8]{};
+    float shimBuf[kShimmerSize]{};
+    int shimWrite = 0;
+    float shimReadA = 0.0f;
+    float modPhase = 0.0f;
+};
+
+void shimmerFdnBlock(
+    const float* inL,
+    const float* inR,
+    const float* shimCv,
+    float* outL,
+    float* outR,
+    ShimmerFdnState& state,
+    float decay,
+    float baseShim,
+    float modAmt,
+    float dampHz,
+    float mix,
+    float sampleRate,
     int count
 );
 

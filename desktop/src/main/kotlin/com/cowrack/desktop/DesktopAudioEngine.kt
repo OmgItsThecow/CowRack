@@ -21,7 +21,9 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
     val modulePool = ConcurrentHashMap<String, DspModule>()
     private val compiledGraph = AtomicReference<CompiledRackGraph?>(null)
     private val running = AtomicBoolean(false)
+    private val micEnabled = AtomicBoolean(false)
     private var audioThread: Thread? = null
+    private var micThread: Thread? = null
 
     fun updatePatch(patch: RackPatch) {
         compiledGraph.set(CompiledRackGraph.compile(patch, modulePool))
@@ -42,6 +44,31 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
     fun setGlobalPlay(play: Boolean) { context.globalPlay = play }
     fun setMuted(muted: Boolean) { context.muted = muted }
 
+    fun noteOn(channel: Int, note: Int, velocity: Float) {
+        context.midiState.noteOn(channel, note, velocity)
+    }
+
+    fun noteOff(channel: Int, note: Int) {
+        context.midiState.noteOff(channel, note)
+    }
+
+    fun controlChange(channel: Int, cc: Int, value: Float) {
+        context.midiState.onCc(channel, cc, value)
+    }
+
+    fun pitchBend(bend: Float) {
+        context.midiState.pitchBend = bend.coerceIn(-1f, 1f)
+    }
+
+    fun setMicEnabled(enabled: Boolean) {
+        if (micEnabled.getAndSet(enabled) == enabled) return
+        if (enabled && running.get()) {
+            startMicThread()
+        } else {
+            micThread = null
+        }
+    }
+
     fun start() {
         if (running.getAndSet(true)) return
         audioThread = Thread(::loop, "CowRack-Audio-Desktop").apply {
@@ -49,25 +76,64 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
             priority = Thread.MAX_PRIORITY
             start()
         }
+        if (micEnabled.get()) startMicThread()
     }
 
     fun stop() {
         running.set(false)
+        micEnabled.set(false)
         audioThread?.join(500)
+        micThread?.join(300)
         audioThread = null
+        micThread = null
     }
 
-    private fun openLine(): SourceDataLine? = runCatching {
+    private fun startMicThread() {
+        micThread = Thread({
+            val fmt = AudioFormat(DspMath.SAMPLE_RATE, 16, 2, true, false)
+            val line = runCatching {
+                AudioSystem.getTargetDataLine(fmt).apply {
+                    open(fmt, DspMath.BLOCK_SIZE * 4 * 4)
+                    start()
+                }
+            }.getOrNull() ?: return@Thread
+            val raw = ByteArray(DspMath.BLOCK_SIZE * 4)
+            try {
+                while (running.get() && micEnabled.get()) {
+                    val read = line.read(raw, 0, raw.size)
+                    val frames = read / 4
+                    for (i in 0 until frames) {
+                        val sL = ((raw[i * 4 + 1].toInt() shl 8) or (raw[i * 4].toInt() and 0xFF)).toShort()
+                        val sR = ((raw[i * 4 + 3].toInt() shl 8) or (raw[i * 4 + 2].toInt() and 0xFF)).toShort()
+                        context.pushMicStereo(sL / 32768f * 5f, sR / 32768f * 5f)
+                    }
+                }
+            } finally {
+                runCatching { line.stop(); line.close() }
+            }
+        }, "CowRack-Mic-Desktop").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun openLine(): Pair<SourceDataLine?, Int> {
         val fmt = AudioFormat(DspMath.SAMPLE_RATE, 16, 2, true, false)
-        val line = AudioSystem.getSourceDataLine(fmt)
-        // ~16 blocks of buffering (~42.7 ms) to prevent underruns on Java Sound / Windows
-        line.open(fmt, DspMath.BLOCK_SIZE * 16 * 4)
-        line.start()
-        line
-    }.getOrNull()
+        // Prefer low-latency 4-block buffer (~10.7 ms), fall back to 8 blocks (~21.3 ms) if rejected.
+        for (blocks in intArrayOf(4, 8)) {
+            val line = runCatching {
+                AudioSystem.getSourceDataLine(fmt).apply {
+                    open(fmt, DspMath.BLOCK_SIZE * blocks * 4)
+                    start()
+                }
+            }.getOrNull()
+            if (line != null) return line to blocks
+        }
+        return null to 4
+    }
 
     private fun loop() {
-        val line = openLine()
+        val (line, bufferBlocks) = openLine()
         val pcm = ShortArray(DspMath.BLOCK_SIZE * 2)
         val bytes = ByteArray(DspMath.BLOCK_SIZE * 4)
         val sumL = FloatArray(DspMath.BLOCK_SIZE)
@@ -75,8 +141,8 @@ class DesktopAudioEngine(private val onTelemetry: (EngineTelemetry) -> Unit) {
         val budgetNs = DspMath.BLOCK_SIZE.toDouble() / DspMath.SAMPLE_RATE.toDouble() * 1e9
         var cpuEma = 0f
         var tick = 0
-        val backend = if (line != null) "Java Sound ${DspMath.SAMPLE_RATE.toInt() / 1000}kHz" else "No audio device"
-        val latency = DspMath.BLOCK_SIZE * 16f / DspMath.SAMPLE_RATE * 1000f
+        val latency = DspMath.BLOCK_SIZE * bufferBlocks.toFloat() / DspMath.SAMPLE_RATE * 1000f
+        val backend = if (line != null) "Low-Latency Java Sound ${DspMath.SAMPLE_RATE.toInt() / 1000}kHz (${"%.1f".format(latency)}ms)" else "No audio device"
         try {
             while (running.get()) {
                 val t0 = System.nanoTime()
