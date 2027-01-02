@@ -1,0 +1,32 @@
+name: cowrack-core CI
+
+on:
+  push:
+    paths:
+      - "cowrack-core/**"
+      - "assets/patches/**"
+      - ".github/workflows/cowrack-core-ci.yml"
+  pull_request:
+    paths:
+      - "cowrack-core/**"
+      - "assets/patches/**"
+      - ".github/workflows/cowrack-core-ci.yml"
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure cowrack-core
+        run: cmake -S cowrack-core -B cowrack-core/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build cowrack-core
+        run: cmake --build cowrack-core/build --config Release --parallel
+
+      - name: Run cowrack-core tests
+        run: ctest --test-dir cowrack-core/build -C Release --output-on-failure

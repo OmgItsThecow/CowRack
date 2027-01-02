@@ -1,0 +1,21 @@
+{
+  "name": "Wavetable Shimmer Bus",
+  "bpm": 124.0,
+  "modules": [
+    { "id": "clk1", "type": "CLOCK", "params": { "0": 124.0, "1": 4.0 } },
+    { "id": "seq1", "type": "SEQ_STEP", "params": { "0": 0.0, "1": 0.25, "2": 0.5, "3": 0.33, "4": 0.0, "5": 0.75, "6": 0.5, "7": 0.25, "8": 8.0 } },
+    { "id": "wt1", "type": "WT_VCO", "params": { "0": 0.4, "1": 0.35 } },
+    { "id": "eq1", "type": "EQ_COMP", "params": { "0": 2.0, "1": 4.0, "2": 1.1 } },
+    { "id": "rvb2", "type": "FX_RVB2", "params": { "0": 0.85, "1": 0.25, "2": 0.4 } },
+    { "id": "out1", "type": "OUT", "params": { "0": 0.8 } }
+  ],
+  "cables": [
+    { "from": "clk1", "fromPort": 0, "to": "seq1", "toPort": 0 },
+    { "from": "seq1", "fromPort": 0, "to": "wt1", "toPort": 0 },
+    { "from": "wt1", "fromPort": 0, "to": "eq1", "toPort": 0 },
+    { "from": "eq1", "fromPort": 0, "to": "rvb2", "toPort": 0 },
+    { "from": "eq1", "fromPort": 1, "to": "rvb2", "toPort": 1 },
+    { "from": "rvb2", "fromPort": 0, "to": "out1", "toPort": 0 },
+    { "from": "rvb2", "fromPort": 1, "to": "out1", "toPort": 1 }
+  ]
+}

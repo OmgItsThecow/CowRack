@@ -1,7 +1,11 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#ifdef COWRACK_NATIVE_CORE
+#include "cowrack/RackGraph.h"
+#else
 #include "JvmBridge.h"
+#endif
 
 class CowRackAudioProcessor : public juce::AudioProcessor {
 public:
@@ -33,13 +37,22 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+#ifndef COWRACK_NATIVE_CORE
     JvmBridge& jvmBridge() { return bridge_; }
+#else
+    cowrack::RackGraph& nativeGraph() { return nativeGraph_; }
+#endif
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     std::string findLibDir() const;
 
+#ifdef COWRACK_NATIVE_CORE
+    cowrack::RackGraph nativeGraph_;
+    double sampleRate_ = 48000.0;
+#else
     JvmBridge bridge_;
+#endif
     int lastPreset_ = -1;
     bool lastPlay_ = false;
     bool lastMute_ = false;

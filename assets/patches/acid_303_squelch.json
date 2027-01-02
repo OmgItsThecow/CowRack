@@ -1,0 +1,19 @@
+{
+  "name": "Acid 303 Squelch",
+  "bpm": 130.0,
+  "modules": [
+    { "id": "clk1", "type": "CLOCK", "params": { "0": 130.0, "1": 4.0 } },
+    { "id": "seq1", "type": "SEQ_STEP", "params": { "0": -1.0, "1": -1.0, "2": -0.75, "3": -1.0, "4": 0.0, "5": -0.5, "6": -1.0, "7": -0.25, "8": 8.0 } },
+    { "id": "vco1", "type": "VCO", "params": { "0": 0.0, "2": 0.5 } },
+    { "id": "vcf1", "type": "VCF", "params": { "0": 650.0, "1": 0.65, "2": 1.5, "3": 1.8 } },
+    { "id": "dist1", "type": "FX_DIST", "params": { "0": 2.4, "1": 0.45 } },
+    { "id": "out1", "type": "OUT", "params": { "0": 0.78 } }
+  ],
+  "cables": [
+    { "from": "clk1", "fromPort": 0, "to": "seq1", "toPort": 0 },
+    { "from": "seq1", "fromPort": 0, "to": "vco1", "toPort": 0 },
+    { "from": "vco1", "fromPort": 2, "to": "vcf1", "toPort": 0 },
+    { "from": "vcf1", "fromPort": 0, "to": "dist1", "toPort": 0 },
+    { "from": "dist1", "fromPort": 0, "to": "out1", "toPort": 0 }
+  ]
+}

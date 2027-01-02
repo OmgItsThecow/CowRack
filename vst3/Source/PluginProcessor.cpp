@@ -1,11 +1,39 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#ifdef COWRACK_NATIVE_CORE
+#include "cowrack/PatchJson.h"
+#endif
 
 CowRackAudioProcessor::CowRackAudioProcessor()
     : AudioProcessor(BusesProperties()
           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "Parameters", createParameterLayout()) {
+#ifdef COWRACK_NATIVE_CORE
+    static constexpr const char* kDefaultPatch = R"JSON({
+        "name": "Native Supersaw FX",
+        "bpm": 128.0,
+        "modules": [
+            { "id": "midi1", "type": "MIDI_POLY" },
+            { "id": "saw1", "type": "SUPERSAW", "params": { "0": 7.0, "1": 0.55, "2": 0.85 } },
+            { "id": "vcf1", "type": "VCF", "params": { "0": 1600.0, "1": 0.3 } },
+            { "id": "dly1", "type": "FX_DLY1", "params": { "0": 240.0, "1": 360.0, "2": 0.42, "5": 0.3 } },
+            { "id": "rvb1", "type": "FX_RVB1", "params": { "0": 0.78, "1": 0.3, "3": 0.28 } },
+            { "id": "out1", "type": "OUT", "params": { "0": 0.75 } }
+        ],
+        "cables": [
+            { "from": "midi1", "fromPort": 0, "to": "saw1", "toPort": 0 },
+            { "from": "saw1", "fromPort": 0, "to": "vcf1", "toPort": 0 },
+            { "from": "vcf1", "fromPort": 0, "to": "dly1", "toPort": 0 },
+            { "from": "dly1", "fromPort": 0, "to": "rvb1", "toPort": 0 },
+            { "from": "dly1", "fromPort": 1, "to": "rvb1", "toPort": 1 },
+            { "from": "rvb1", "fromPort": 0, "to": "out1", "toPort": 0 },
+            { "from": "rvb1", "fromPort": 1, "to": "out1", "toPort": 1 }
+        ]
+    })JSON";
+    cowrack::loadPatchFromJson(kDefaultPatch, nativeGraph_);
+#else
     bridge_.ensureInitialized(findLibDir());
+#endif
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout CowRackAudioProcessor::createParameterLayout() {
@@ -32,9 +60,16 @@ std::string CowRackAudioProcessor::findLibDir() const {
     return resLib.getFullPathName().toStdString();
 }
 
-void CowRackAudioProcessor::prepareToPlay(double, int samplesPerBlock) {
+void CowRackAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+#ifdef COWRACK_NATIVE_CORE
+    sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+    nativeGraph_.reset();
+    juce::ignoreUnused(samplesPerBlock);
+#else
+    juce::ignoreUnused(sampleRate);
     bridge_.ensureInitialized(findLibDir());
     bridge_.prepare(juce::jmax(128, samplesPerBlock));
+#endif
 }
 
 void CowRackAudioProcessor::releaseResources() {}
@@ -47,12 +82,40 @@ void CowRackAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    if (!bridge_.isReady()) return;
-
-    int preset = static_cast<int>(apvts.getRawParameterValue("preset")->load());
     bool play = apvts.getRawParameterValue("play")->load() >= 0.5f;
     bool mute = apvts.getRawParameterValue("mute")->load() >= 0.5f;
     float gain = apvts.getRawParameterValue("gain")->load();
+
+#ifdef COWRACK_NATIVE_CORE
+    for (const auto metadata : midiMessages) {
+        auto msg = metadata.getMessage();
+        if (msg.isNoteOn()) {
+            nativeGraph_.noteOn(msg.getNoteNumber(), msg.getFloatVelocity());
+        } else if (msg.isNoteOff()) {
+            nativeGraph_.noteOff(msg.getNoteNumber());
+        } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+            nativeGraph_.reset();
+        }
+    }
+    if (mute) return;
+    int numSamples = buffer.getNumSamples();
+    if (buffer.getNumChannels() >= 2 && numSamples > 0) {
+        nativeGraph_.renderBlock(
+            buffer.getWritePointer(0),
+            buffer.getWritePointer(1),
+            numSamples,
+            static_cast<float>(sampleRate_),
+            128.0f,
+            play
+        );
+        if (gain != 1.0f) {
+            buffer.applyGain(gain);
+        }
+    }
+#else
+    if (!bridge_.isReady()) return;
+
+    int preset = static_cast<int>(apvts.getRawParameterValue("preset")->load());
 
     if (preset != lastPreset_) { lastPreset_ = preset; bridge_.loadPreset(preset); }
     if (play != lastPlay_) { lastPlay_ = play; bridge_.setPlaying(play); }
@@ -81,11 +144,16 @@ void CowRackAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             buffer.applyGain(gain);
         }
     }
+#endif
 }
 
 int CowRackAudioProcessor::getNumPrograms() {
+#ifdef COWRACK_NATIVE_CORE
+    return 1;
+#else
     int c = bridge_.presetCount();
     return c > 0 ? c : 8;
+#endif
 }
 
 int CowRackAudioProcessor::getCurrentProgram() {
@@ -99,9 +167,14 @@ void CowRackAudioProcessor::setCurrentProgram(int index) {
 }
 
 const juce::String CowRackAudioProcessor::getProgramName(int index) {
+#ifdef COWRACK_NATIVE_CORE
+    juce::ignoreUnused(index);
+    return "Native Supersaw FX";
+#else
     auto names = bridge_.presetNames();
     if (index >= 0 && index < static_cast<int>(names.size())) return names[static_cast<size_t>(index)];
     return "Preset " + juce::String(index + 1);
+#endif
 }
 
 void CowRackAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {

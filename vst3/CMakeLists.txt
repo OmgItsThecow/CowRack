@@ -14,8 +14,16 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
-# Locate JNI headers from JAVA_HOME so we compile cleanly without hard-linking jvm.lib.
-find_package(JNI REQUIRED)
+option(COWRACK_USE_NATIVE_CORE "Link standalone C++20 cowrack-core DSP engine instead of JVM bridge" OFF)
+
+if(COWRACK_USE_NATIVE_CORE)
+    set(CMAKE_CXX_STANDARD 20)
+    set(COWRACK_CORE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../cowrack-core ${CMAKE_CURRENT_BINARY_DIR}/cowrack-core)
+else()
+    # Locate JNI headers from JAVA_HOME so we compile cleanly without hard-linking jvm.lib.
+    find_package(JNI REQUIRED)
+endif()
 
 juce_add_plugin(CowRackVST3
     COMPANY_NAME "OmgItsThecow"
@@ -33,15 +41,21 @@ juce_add_plugin(CowRackVST3
 )
 
 target_sources(CowRackVST3 PRIVATE
-    Source/JvmBridge.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
 )
 
-target_include_directories(CowRackVST3 PRIVATE
-    Source
-    ${JNI_INCLUDE_DIRS}
-)
+if(COWRACK_USE_NATIVE_CORE)
+    target_include_directories(CowRackVST3 PRIVATE Source)
+    target_compile_definitions(CowRackVST3 PRIVATE COWRACK_NATIVE_CORE=1)
+    target_link_libraries(CowRackVST3 PRIVATE cowrack_core)
+else()
+    target_sources(CowRackVST3 PRIVATE Source/JvmBridge.cpp)
+    target_include_directories(CowRackVST3 PRIVATE
+        Source
+        ${JNI_INCLUDE_DIRS}
+    )
+endif()
 
 target_compile_definitions(CowRackVST3 PUBLIC
     JUCE_WEB_BROWSER=0

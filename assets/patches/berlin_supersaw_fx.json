@@ -1,0 +1,21 @@
+{
+  "name": "Berlin Supersaw FX",
+  "bpm": 128.0,
+  "modules": [
+    { "id": "midi1", "type": "MIDI_POLY" },
+    { "id": "saw1", "type": "SUPERSAW", "params": { "0": 7.0, "1": 0.58, "2": 0.85 } },
+    { "id": "vcf1", "type": "VCF", "params": { "0": 1650.0, "1": 0.32 } },
+    { "id": "dly1", "type": "FX_DLY1", "params": { "0": 235.0, "1": 352.0, "2": 0.44, "5": 0.34 } },
+    { "id": "rvb1", "type": "FX_RVB1", "params": { "0": 0.78, "1": 0.3, "3": 0.3 } },
+    { "id": "out1", "type": "OUT", "params": { "0": 0.75 } }
+  ],
+  "cables": [
+    { "from": "midi1", "fromPort": 0, "to": "saw1", "toPort": 0 },
+    { "from": "saw1", "fromPort": 0, "to": "vcf1", "toPort": 0 },
+    { "from": "vcf1", "fromPort": 0, "to": "dly1", "toPort": 0 },
+    { "from": "dly1", "fromPort": 0, "to": "rvb1", "toPort": 0 },
+    { "from": "dly1", "fromPort": 1, "to": "rvb1", "toPort": 1 },
+    { "from": "rvb1", "fromPort": 0, "to": "out1", "toPort": 0 },
+    { "from": "rvb1", "fromPort": 1, "to": "out1", "toPort": 1 }
+  ]
+}
