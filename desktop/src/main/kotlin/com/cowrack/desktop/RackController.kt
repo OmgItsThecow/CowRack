@@ -171,17 +171,9 @@ class RackController {
     fun addSubRack(template: SubRackTemplate) {
         val targetRow = (0 until patch.rowCount).minByOrNull { usedHp(patch, it) } ?: 0
         val inst = SubRackLibrary.instantiateSubRack(template, patch, targetRow, nextCableColor)
-        nextCableColor = (nextCableColor + inst.cables.size) % 8
-        val neededRows = maxOf(patch.rowCount, (inst.modules.maxOfOrNull { it.row } ?: 0) + 1)
-            .coerceAtMost(RackLimits.MAX_ROWS)
-        apply(
-            patch.copy(
-                rowCount = neededRows,
-                modules = patch.modules + inst.modules,
-                cables = patch.cables + inst.cables
-            )
-        )
-        status = "Added Sub-Rack: ${template.name} (${inst.modules.size} modules)"
+        nextCableColor = (nextCableColor + template.cables.size) % 8
+        apply(inst.patch)
+        status = "Added Sub-Rack: ${template.name} (${inst.addedModuleIds.size} modules)"
     }
 
     fun userPatches(): List<RackPatch> =
